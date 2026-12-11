@@ -6,13 +6,7 @@
 
 **Your Linux desktop on Meta Quest.**
 
-<p align="center">
-  <img src="data/branding/metuxa-tux.png" alt="Tux holding the blue Meta infinity symbol" width="30%">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/metuxa-wordmark-dark.svg">
-    <img src="docs/assets/metuxa-wordmark-light.svg" alt="metuxa" width="45%">
-  </picture>
-</p>
+<img src="docs/assets/showcase/cover.webp" width="1280" alt="Metuxa: the actual Linux and Quest interfaces, shown together">
 
 [Downloads](https://github.com/romantrnt/metuxa/releases) · [Build](docs/BUILD.md) · [Security](docs/SECURITY.md) · [Contribute](CONTRIBUTING.md)
 

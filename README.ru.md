@@ -6,13 +6,7 @@
 
 **Рабочий стол Linux рядом. В Meta Quest.**
 
-<p align="center">
-  <img src="data/branding/metuxa-tux.png" alt="Тукс с синим символом бесконечности Meta" width="30%">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/metuxa-wordmark-dark.svg">
-    <img src="docs/assets/metuxa-wordmark-light.svg" alt="metuxa" width="45%">
-  </picture>
-</p>
+<img src="docs/assets/showcase/cover.webp" width="1280" alt="Metuxa: интерфейсы Linux и Meta Quest">
 
 [Скачать](https://github.com/romantrnt/metuxa/releases) · [Сборка](docs/BUILD.md) · [Безопасность](docs/SECURITY.md) · [Участие](CONTRIBUTING.md)
 

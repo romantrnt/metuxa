@@ -6,13 +6,7 @@
 
 **让 Linux 桌面触手可及。在 Meta Quest 中。**
 
-<p align="center">
-  <img src="data/branding/metuxa-tux.png" alt="抱着蓝色 Meta 无限符号的 Tux" width="30%">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/metuxa-wordmark-dark.svg">
-    <img src="docs/assets/metuxa-wordmark-light.svg" alt="metuxa" width="45%">
-  </picture>
-</p>
+<img src="docs/assets/showcase/cover.webp" width="1280" alt="Metuxa 的 Linux 和 Meta Quest 界面">
 
 [下载](https://github.com/romantrnt/metuxa/releases) · [构建](docs/BUILD.md) · [安全](docs/SECURITY.md) · [参与贡献](CONTRIBUTING.md)
 
