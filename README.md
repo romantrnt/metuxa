@@ -6,6 +6,14 @@
 
 **Put your Linux desktop inside a Quest.** Start sharing from the GTK app, pair the headset, then open the stream as a resizable Horizon Home window.
 
+<p align="center">
+  <img src="data/branding/metuxa-tux.png" alt="Tux holding the blue Meta infinity symbol" width="30%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/metuxa-wordmark-dark.svg">
+    <img src="docs/assets/metuxa-wordmark-light.svg" alt="metuxa" width="45%">
+  </picture>
+</p>
+
 [**Linux AppImage**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) · [**Quest APK**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) · [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2)
 
 [Русский](README.ru.md) · [中文](README.zh-CN.md) · [Build](docs/BUILD.md) · [Security](docs/SECURITY.md)
