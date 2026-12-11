@@ -2,11 +2,11 @@
 
 # metuxa
 
+[![Release: v0.4.2](https://img.shields.io/badge/Release-v0.4.2-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-584096?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2F65A8?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
+
 **Put your Linux desktop inside a Quest.** Start sharing from the GTK app, pair the headset, then open the stream as a resizable Horizon Home window.
 
 [**Linux AppImage**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) · [**Quest APK**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) · [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2)
-
-[![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
 
 [Русский](README.ru.md) · [中文](README.zh-CN.md) · [Build](docs/BUILD.md) · [Security](docs/SECURITY.md)
 
@@ -14,40 +14,9 @@ metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the ori
 
 ## Install and pair
 
-Get the AppImage for Linux and the matching APK for Quest. Start sharing on Linux, choose a screen and open pairing. Select the PC from Quest and compare the code before confirming. [Hardware requirements and full setup](#start-here)
+Get the matching **AppImage** and **APK** above. If you have the old Quest app, install the new APK manually once: the package changed in v0.4.2, so the old app and its saved PCs stay separate. [Migration notes](docs/UPDATES.md)
 
-## Features
-
-- **Up to three panels.** Share a physical screen and optional virtual displays. A separate, view-only mode shares one application window where the desktop portal supports it.
-- **H.265 and H.264.** Hardware encoding when available, software fallback, and adjustable frame rate and bitrate.
-- **Sound, once.** Optional system audio plays through the primary panel. No microphone capture.
-- **Deliberate input.** View-only on the server by default. Movement, clicks, scroll and keyboard have independent, shared controls across Quest panels.
-- **Compare and pair.** Open a one-minute pairing window on the PC, compare the short code, and confirm on both devices. Manual fingerprint pairing remains available.
-- **Adjust your workspace.** Choose portrait or landscape for supported virtual monitors. A physical screen always mirrors its actual orientation. Hide the top and bottom controls independently, choose a theme and text size, and keep actions reachable through Controls.
-- **Signed updates.** Check GitHub, download verified releases, and install from the app. Android keeps its system confirmation; Linux keeps a backup.
-- **Local connection.** Direct PC-to-headset streaming on your network, without a cloud relay or an account service.
-
-<details>
-<summary><strong>The desktop control panel</strong></summary>
-
-<p align="center">
-  <img src="docs/assets/control-panel.png" alt="metuxa GTK control panel, stopped, showing capture, sound, input and quality settings" width="650">
-</p>
-
-Linux control panel with sharing stopped.
-
-</details>
-
-<details>
-<summary><strong>The Quest launcher</strong></summary>
-
-<p align="center">
-  <img src="docs/assets/quest-launcher.png" alt="metuxa Android launcher with neutral dark-gray pairing and remote-input controls" width="900">
-</p>
-
-Quest launcher rendered with native Android Views.
-
-</details>
+Start with one screen and both devices on the same local network. [Pair and share step by step](#start-here)
 
 ## Start here
 
@@ -70,6 +39,38 @@ You need:
 Keep the pairing code private. Anyone with that run's pairing details may connect while the server is running. Do not expose metuxa to the public internet or configure router port forwarding.
 
 Default network ports: discovery **UDP 7877**, TLS control **TCP 7878-7880** for panels 1-3, and negotiated UDP ports for encrypted media. Protocol 5 is intentionally incompatible with legacy MetaShare clients.
+
+## Features
+
+| What you can share | How it behaves |
+| --- | --- |
+| Linux desktop | Up to three panels: a physical screen and supported virtual displays. Compatible portals can also share one window in view-only mode. |
+| Video and sound | H.265 or H.264, hardware encoding when available. Optional system audio plays on the primary panel; no microphone capture. |
+| Input | View-only by default. Movement, clicks, scroll and keyboard are separate controls shared across panels. |
+| Layout | Virtual monitor orientation, panel controls, themes and text size are adjustable; a physical screen mirrors its actual orientation. |
+| Network and updates | Direct local PC-to-Quest connection. New builds use signed updates; installation stays explicit. |
+
+<details>
+<summary><strong>The desktop control panel</strong></summary>
+
+<p align="center">
+  <img src="docs/assets/control-panel.png" alt="metuxa GTK control panel, stopped, showing capture, sound, input and quality settings" width="650">
+</p>
+
+Linux control panel with sharing stopped.
+
+</details>
+
+<details>
+<summary><strong>The Quest launcher</strong></summary>
+
+<p align="center">
+  <img src="docs/assets/quest-launcher.png" alt="metuxa Android launcher with neutral dark-gray pairing and remote-input controls" width="900">
+</p>
+
+Quest launcher rendered with native Android Views.
+
+</details>
 
 ## Settings and updates
 
