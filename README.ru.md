@@ -8,6 +8,8 @@
 
 <img src="docs/assets/showcase/cover.webp" width="1280" alt="Metuxa: интерфейсы Linux и Meta Quest">
 
+[![Release: v0.4.2](https://img.shields.io/badge/Release-v0.4.2-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-4F627B?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2664DB?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
+
 [Скачать](https://github.com/romantrnt/metuxa/releases) · [Сборка](docs/BUILD.md) · [Безопасность](docs/SECURITY.md) · [Участие](CONTRIBUTING.md)
 
 </div>
