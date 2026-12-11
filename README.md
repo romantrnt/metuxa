@@ -1,22 +1,16 @@
-<div align="center">
-
-[**English**](README.md) | [中文](README.zh-CN.md) | [Русский](README.ru.md)
+<img align="right" width="96" height="96" src="docs/readme/mascot.png" alt="">
 
 # metuxa
 
-**Your Linux desktop on Meta Quest.**
+**Put your Linux desktop inside a Quest.** Start sharing from the GTK app, pair the headset, then open the stream as a resizable Horizon Home window.
 
-<img src="docs/assets/showcase/cover.webp" width="1280" alt="Metuxa: the actual Linux and Quest interfaces, shown together">
+[**Linux AppImage**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) · [**Quest APK**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) · [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2)
 
-[![Release: v0.4.2](https://img.shields.io/badge/Release-v0.4.2-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-4F627B?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2664DB?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
+[![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
 
-[Downloads](https://github.com/romantrnt/metuxa/releases) · [Build](docs/BUILD.md) · [Security](docs/SECURITY.md) · [Contribute](CONTRIBUTING.md)
+[Русский](README.ru.md) · [中文](README.zh-CN.md) · [Build](docs/BUILD.md) · [Security](docs/SECURITY.md)
 
-</div>
-
-metuxa brings your Linux desktop into ordinary, resizable Horizon Home windows. A GTK4 app controls sharing on the PC; a native Android launcher connects your Quest. Choose what to share, pair explicitly, and keep remote input under your control.
-
-It is an independent continuation of [MetaShare](https://github.com/makemake-kbo/metashare), with the original history and MIT attribution preserved.
+metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the original history and MIT attribution are preserved.
 
 ## Install and pair
 
