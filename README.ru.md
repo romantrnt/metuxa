@@ -1,6 +1,9 @@
+[English](README.md) · [**Русский**](README.ru.md) · [简体中文](README.zh-CN.md)
+
+[![Source license: MIT](https://img.shields.io/badge/Source%20license-MIT-6B7280?style=flat-square)](LICENSE)
+
 <div align="center">
 
-[English](README.md) | [中文](README.zh-CN.md) | [**Русский**](README.ru.md)
 
 # metuxa
 
@@ -50,6 +53,19 @@ metuxa переносит рабочий стол Linux в обычные окн
 Лаунчер Quest, отрисованный нативными Android View.
 
 </details>
+
+## Установка и первое подключение
+
+Скачайте соответствующие **AppImage и APK v0.4.2** по ссылкам выше. Старое приложение Quest нужно один раз заменить ручной установкой нового APK: Android считает новый пакет отдельным приложением, поэтому старое приложение и сохранённые ПК остаются отдельно. [Миграция](docs/UPDATES.md)
+
+AppImage требует **Linux x86-64 с glibc 2.39 или новее** (Ubuntu 24.04 или аналог), Wayland, PipeWire и совместимый портал захвата. Ubuntu 22.04 и старее этим AppImage не поддерживаются. [Требования и запуск без FUSE](docs/APPIMAGE.md)
+
+```sh
+chmod +x metuxa-0.4.2-x86_64.AppImage
+./metuxa-0.4.2-x86_64.AppImage
+```
+
+Начните с одного экрана и двух устройств в одной локальной сети.
 
 ## С чего начать
 

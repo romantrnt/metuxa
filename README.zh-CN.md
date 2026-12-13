@@ -1,6 +1,9 @@
+[English](README.md) · [Русский](README.ru.md) · [**简体中文**](README.zh-CN.md)
+
+[![Source license: MIT](https://img.shields.io/badge/Source%20license-MIT-6B7280?style=flat-square)](LICENSE)
+
 <div align="center">
 
-[English](README.md) | [**中文**](README.zh-CN.md) | [Русский](README.ru.md)
 
 # metuxa
 
@@ -50,6 +53,19 @@ metuxa 将 Linux 桌面带入 Horizon Home 中可调整大小的普通窗口。P
 使用原生 Android View 渲染的 Quest 启动器。
 
 </details>
+
+## 安装与首次连接
+
+从上方链接下载匹配的 **v0.4.2 AppImage 和 APK**。旧 Quest 应用需要手动安装新 APK 一次：包名发生变化，Android 将新包视为独立应用，旧应用及其已保存的 PC 保持分开。[迁移说明](docs/UPDATES.md)
+
+AppImage 要求 **Linux x86-64、glibc 2.39 或更新版本**（Ubuntu 24.04 或同等系统）、Wayland 桌面、PipeWire 和兼容的采集门户。此 AppImage 不支持 Ubuntu 22.04 或更早版本。[AppImage 要求与无 FUSE 启动](docs/APPIMAGE.md)
+
+```sh
+chmod +x metuxa-0.4.2-x86_64.AppImage
+./metuxa-0.4.2-x86_64.AppImage
+```
+
+请先使用一个屏幕，并将两台设备连接到同一个本地网络。
 
 ## 快速开始
 
