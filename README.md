@@ -24,6 +24,13 @@ metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the ori
 
 Get the matching **AppImage** and **APK** above. If you have the old Quest app, install the new APK manually once: the package changed in v0.4.2, so the old app and its saved PCs stay separate. [Migration notes](docs/UPDATES.md)
 
+The Linux download requires **x86-64 Linux with glibc 2.39 or newer** (Ubuntu 24.04 or equivalent), a Wayland desktop, PipeWire and a compatible capture portal. Ubuntu 22.04 and older are not supported by this AppImage. [AppImage requirements and FUSE fallback](docs/APPIMAGE.md)
+
+```sh
+chmod +x metuxa-0.4.2-x86_64.AppImage
+./metuxa-0.4.2-x86_64.AppImage
+```
+
 Start with one screen and both devices on the same local network. [Pair and share step by step](#start-here)
 
 ## Start here
