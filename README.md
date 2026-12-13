@@ -1,3 +1,7 @@
+[**English**](README.md) · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
+
+[![Source license: MIT](https://img.shields.io/badge/Source%20license-MIT-6B7280?style=flat-square)](LICENSE)
+
 <img align="right" width="96" height="96" src="docs/readme/mascot.png" alt="">
 
 # metuxa
@@ -16,7 +20,6 @@
 
 [**Linux AppImage**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) · [**Quest APK**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) · [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2)
 
-[Русский](README.ru.md) · [中文](README.zh-CN.md) · [Build](docs/BUILD.md) · [Security](docs/SECURITY.md)
 
 metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the original history and MIT attribution are preserved.
 
