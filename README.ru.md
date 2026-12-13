@@ -1,4 +1,4 @@
-[English](README.md) · [**Русский**](README.ru.md) · [简体中文](README.zh-CN.md)
+[English](README.md) | [**Русский**](README.ru.md) | [简体中文](README.zh-CN.md)
 
 [![Source license: MIT](https://img.shields.io/badge/Source%20license-MIT-6B7280?style=flat-square)](LICENSE)
 
