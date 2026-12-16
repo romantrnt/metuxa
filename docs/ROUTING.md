@@ -51,3 +51,67 @@ input and audio, unplug during a frame, all keys released, no traffic over
 Wi-Fi, reconnect without a fresh code, and explicit revocation. Repeat on a
 USB 2 and USB 3 cable where available. Verify capture age and optical delay
 as described in LATENCY.md. Do not label these results SteamVR or 6DoF.
+
+## Internet over a private VPN
+
+This profile streams the same desktop panels through an **existing**
+point-to-point VPN. The owner can route directly between two devices, or
+through their own private VPN hub on a VPS when direct routing is unavailable.
+Metuxa does **not** provision a VPS, create a tunnel, request credentials,
+automatically cross NAT, configure DNS or change firewall rules. It has no
+public rendezvous service. Do not forward Metuxa ports to the Internet.
+
+1. Verify the same private VPN reaches both endpoints, including Metuxa on
+   the headset. For example, an owner-managed [WireGuard tunnel](https://www.wireguard.com/quickstart/)
+   can carry direct traffic, or forward only the two private peer addresses
+   through a [cryptokey-routed](https://www.wireguard.com/#cryptokey-routing)
+   hub. The hub must preserve peer addresses and permit bidirectional TCP
+   and UDP inside the tunnel. Do not use a web proxy or a TCP-only tunnel.
+2. On Linux select **Internet · private VPN** and enable **Remember headsets**.
+   The launcher requires one active L3 point-to-point, no-ARP interface with
+   private IPv4 or IPv6 ULA and an MTU of at least 1280. A dual-stack tunnel
+   prefers its single IPv4 address. If several VPNs are active, the launcher
+   refuses to guess. A controller using private status and approval pipes
+   may specify an exact interface with `--tunnel-interface`.
+3. Enter the PC's displayed private IP on Quest, without any public address
+   or hostname. Enter the base port separately and select **Internet · private
+   VPN**. For a first pairing, open **Pair a headset** on the PC and compare
+   every digit on both displays over a trusted channel before approval.
+   Pairing over LAN or USB before leaving is preferable. A paired headset
+   may then use the same identity on the private route.
+4. Previously authenticated VPN address hints are separate from LAN hints.
+   To reuse one, clear the address and select **Internet · private VPN**.
+   If the VPN address changes, enter its new private address, then select
+   **Connect here** for the same remembered PC. Never accept a different
+   comparison code to recover a lost credential. Revoke stale entries first.
+
+**What is enforced.** Linux narrows the listener and media sockets to the
+selected local address and kernel interface index. Failure to do either
+stops startup. Broadcast discovery stays off. Quest requires a current
+[VPN Network](https://developer.android.com/reference/android/net/ConnectivityManager#registerDefaultNetworkCallback(android.net.ConnectivityManager.NetworkCallback))
+routing the private address and uses
+[per-socket binding](https://developer.android.com/reference/android/net/Network#bindSocket(java.net.Socket))
+for TLS and UDP. No default process route is changed. A lost or replaced
+network ends sharing; reconnect deliberately. Only private RFC 1918,
+shared-address IPv4 and IPv6 ULA hints are accepted. A private IP alone is
+not a VPN. Linux cannot verify which peer or VPS an operator configured:
+prefer a dedicated least-privilege tunnel and a trusted operator.
+
+The VPS sees traffic timing and sizes, can delay or drop traffic and may
+see inner IP headers if it terminates the VPN. It does not receive Metuxa's
+private keys. TLS 1.3, the host and headset key checks, fresh directional
+MXG1 media keys and revocation remain end to end. A VPS adds distance;
+choose the direct path when available. The tunnel profile caps video RTP
+at 1152 bytes (1232 bytes with MXG1, UDP and inner IPv6). Opus uses CBR on
+that path to avoid VBR peaks, not truncation. Configure the VPN MTU for its
+own outer overhead. Local and USB packet sizes and VBR are unchanged.
+
+**Checks.** Run `sh tests/routing/tunnel.sh` for interface filtering, address
+policy and byte-exact H.264/H.265 fragmentation. `sh tests/trust/run.sh`
+uses three loopback addresses to forward opaque TCP and UDP, verifies
+a previously enrolled peer, a synthetic authenticated RTP frame, reverse
+encrypted picture-loss feedback, rejection of tamper/replay and revocation.
+That is not an actual VPN, headset or VPS test. On hardware verify a private
+route with one and three panels, input and audio, address change, VPN loss
+without fallback, revocation during streaming, reconnect and a direct-vs-hub
+comparison using [the same optical protocol](LATENCY.md).

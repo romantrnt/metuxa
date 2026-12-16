@@ -39,10 +39,23 @@ jobs:
           pkg-config --exists gio-2.0
           command -v dbus-run-session
           sh tests/routing/usb.sh
+          sh tests/routing/tunnel.sh
           sh tests/trust/run.sh
           timeout 55 python3 tests/trust/launcher.py build/src/streamer/metuxa-server
       - name: Isolated desktop UI regression tests
-        run: bash client/gtk/tests/run-isolated-ui.sh "$PWD/build/client/gtk/metuxa-ui-tests"
+        run: bash client/gtk/tests/run-isolated-ui.sh "$PWD/build/client/gtk/metuxa-ui-tests" "$RUNNER_TEMP/metuxa-views"
+      - name: Archive selected synthetic UI checks
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/metuxa-0.5.0-candidate'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: metuxa-linux-ui-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/metuxa-views/main-menu.png
+            ${{ runner.temp }}/metuxa-views/pc-vr.png
+            ${{ runner.temp }}/metuxa-views/settings-large-text.png
+            ${{ runner.temp }}/metuxa-views/about.png
+          if-no-files-found: error
+          retention-days: 3
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

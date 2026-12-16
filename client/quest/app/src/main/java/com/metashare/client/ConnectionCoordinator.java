@@ -46,7 +46,7 @@ final class ConnectionCoordinator {
         peer.route.watch(() -> {
             if (connection == next) {
                 disconnect();
-                lastStatus = "Connection path lost. Reconnect the cable or choose another path.";
+                lastStatus = "Connection path lost. Check your cable or private VPN and reconnect.";
             }
         });
         return next;

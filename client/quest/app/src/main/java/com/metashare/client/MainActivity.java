@@ -129,6 +129,25 @@ public final class MainActivity extends Activity {
         Button usb = QuestUi.button(this, "USB cable", false);
         usb.setOnClickListener(v -> usbCable.open());
         paths.addView(usb); connection.addView(paths);
+        Button internet = QuestUi.button(this, "Internet · private VPN", false);
+        connection.addView(internet);
+        internet.setOnClickListener(v -> {
+            HostEndpoint address = null;
+            String input = host.getText().toString().trim();
+            if (!input.isEmpty()) {
+                try {
+                    address = HostEndpoint.parse(input, port.getText().toString());
+                    TunnelEndpoint.parse(address.host);
+                } catch (java.io.IOException | IllegalArgumentException e) {
+                    showStatus("Enter the PC's private VPN address, or clear the address to see saved PCs.", true);
+                    return;
+                }
+            }
+            try { trustedDevices.open(address, PrivateTunnel.active(this)); }
+            catch (java.io.IOException e) {
+                showStatus("Connect this headset and the PC to your private VPN first. Enable Remember headsets on the PC.", true);
+            }
+        });
         remembered.setOnClickListener(v -> {
             HostEndpoint address = null;
             try { address = HostEndpoint.parse(host.getText().toString(), port.getText().toString()); }

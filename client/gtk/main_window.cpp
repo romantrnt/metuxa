@@ -55,7 +55,7 @@ MainWindow::MainWindow() {
     system_appearance_ = std::make_unique<SystemAppearance>([this] {
         if (preferences_.theme == "system") apply_theme();
     });
-    build_ui(); build_preferences(); build_about(); load_widgets(); apply_preferences();
+    build_ui(); build_preferences(); build_about(); build_pcvr(); load_widgets(); apply_preferences();
     if (preferences_.remember_window) set_default_size(preferences_.window_width, preferences_.window_height);
     if (!warning.empty()) append_log(warning);
     server_.on_log = [this](const auto& line) { append_log(line); };
@@ -111,11 +111,12 @@ void MainWindow::build_ui() {
     gtk_accessible_update_property(GTK_ACCESSIBLE(menu_button_.gobj()), GTK_ACCESSIBLE_PROPERTY_LABEL, "Main menu", -1);
     menu_button_.set_popover(menu_popover_); header_.pack_end(menu_button_);
     auto* menu = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 2); menu->add_css_class("app-menu");
-    for (auto* button : {&preferences_button_, &about_button_, &diagnostics_button_}) {
+    for (auto* button : {&preferences_button_, &pcvr_button_, &about_button_, &diagnostics_button_}) {
         button->add_css_class("flat"); button->set_halign(Gtk::Align::FILL); menu->append(*button);
     }
     menu_popover_.set_child(*menu);
     preferences_button_.signal_clicked().connect([this] { menu_popover_.popdown(); open_preferences(); });
+    pcvr_button_.signal_clicked().connect([this] { menu_popover_.popdown(); open_pcvr(); });
     about_button_.signal_clicked().connect([this] { menu_popover_.popdown(); open_about(); });
     diagnostics_button_.signal_clicked().connect([this] { menu_popover_.popdown(); save_diagnostics(); });
     set_titlebar(header_);
@@ -168,8 +169,8 @@ void MainWindow::build_ui() {
     profile_.set_model(Gtk::StringList::create({"Balanced · 72 fps / 8 Mbps", "Sharper · 72 fps / 16 Mbps", "Smoother · 90 fps / 12 Mbps", "Custom"}));
     quality_group->append(row("Quality profile", "Bitrate is a ceiling and adapts to network conditions.", profile_));
     quality.append(*quality_group); settings_box_.append(quality);
-    transport_.set_model(Gtk::StringList::create({"Local network", "USB cable"}));
-    settings_box_.append(row("Connection", "For USB, open USB cable on Quest first. Approve access and enable Remember headsets below.", transport_));
+    transport_.set_model(Gtk::StringList::create({"Local network", "USB cable", "Internet · private VPN"}));
+    settings_box_.append(row("Connection", "For USB, open USB cable on Quest first. Internet requires a private VPN on both devices. Both use Remember headsets.", transport_));
     auto* advanced = Gtk::make_managed<Gtk::Expander>("Advanced settings");
     auto* advanced_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 0); advanced_box->add_css_class("setting-group");
     codec_.set_model(Gtk::StringList::create({"HEVC (recommended)", "H.264"})); advanced_box->append(row("Codec preference", "Software fallback may use H.264.", codec_));
@@ -263,7 +264,7 @@ void MainWindow::build_ui() {
 void MainWindow::load_widgets() {
     loading_ = true;
     unsigned selected = 0; for (unsigned i = 0; i < 4; ++i) if (settings_.source == sources[i]) selected = i;
-    transport_.set_selected(settings_.transport == "lan" ? 0u : settings_.transport == "usb" ? 1u : GTK_INVALID_LIST_POSITION);
+    transport_.set_selected(settings_.transport == "lan" ? 0u : settings_.transport == "usb" ? 1u : settings_.transport == "tunnel" ? 2u : GTK_INVALID_LIST_POSITION);
     source_.set_selected(selected); codec_.set_selected(settings_.codec == "h264" ? 1 : 0);
     fps_.set_value(settings_.fps); bitrate_.set_value(settings_.bitrate); monitors_.set_value(settings_.monitors);
     width_.set_value(settings_.width); height_.set_value(settings_.height); port_.set_value(settings_.port);
@@ -278,7 +279,7 @@ Settings MainWindow::read_widgets() const {
     s.fps = fps_.get_value_as_int(); s.bitrate = bitrate_.get_value_as_int(); s.monitors = monitors_.get_value_as_int();
     s.width = width_.get_value_as_int(); s.height = height_.get_value_as_int(); s.port = port_.get_value_as_int();
     s.audio = audio_.get_active(); s.remote_input = input_.get_active(); s.hardware = hardware_.get_active(); s.discovery = discovery_.get_active(); s.remember = remember_.get_active();
-    s.transport = transport_.get_selected() == 0 ? "lan" : transport_.get_selected() == 1 ? "usb" : "unavailable";
+    s.transport = transport_.get_selected() == 0 ? "lan" : transport_.get_selected() == 1 ? "usb" : transport_.get_selected() == 2 ? "tunnel" : "unavailable";
     s.normalize(); return s;
 }
 void MainWindow::settings_changed() {
@@ -326,7 +327,7 @@ void MainWindow::start_server() {
         set_status("No saved PC identity", "If this is a new setup, turn Remember headsets off and on, then start sharing. Otherwise restore your original device store.", "error");
         return;
     }
-    if (settings_.transport != "lan" && settings_.transport != "usb") {
+    if (settings_.transport != "lan" && settings_.transport != "usb" && settings_.transport != "tunnel") {
         set_status("Choose a connection", "The saved network path is unavailable. Select the intended connection explicitly.", "error");
         return;
     }
@@ -343,12 +344,12 @@ void MainWindow::start_server() {
     set_status("Starting server…", "Waiting for the server to start.", "busy");
     record_event("Starting");
     auto arguments = settings_.arguments(executable);
-    if (transport_.get_selected() == 1) {
+    if (settings_.transport != "lan") {
         if (!settings_.remember) {
-            set_status("USB requires remembered devices", "Enable Remember headsets in Advanced settings before starting USB.", "error");
+            set_status("Pairing required", "Enable Remember headsets in Advanced settings to use USB or Internet.", "error");
             return;
         }
-        arguments.insert(arguments.end(), {"--usb-interface", "auto"});
+        arguments.insert(arguments.end(), {settings_.transport == "usb" ? "--usb-interface" : "--tunnel-interface", "auto"});
     }
     if (settings_.remember) {
         const bool initialize = request_new_identity_ && !g_file_test(directory.c_str(), G_FILE_TEST_EXISTS);
@@ -406,7 +407,9 @@ void MainWindow::on_event(const std::string& line) {
         pair_open_button_.set_label(pairing_open_ ? "Close pairing" : "Pair a headset");
         if (pairing_open_) {
             reset_pairing_request(); pairing_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(event.number("expires_seconds"), 1, 60));
-            pair_status_.set_text(settings_.remember ? "Open Remembered PCs on your headset and choose Remember this PC within one minute." :
+            const std::string chooser = settings_.transport == "usb" ? "USB cable" :
+                settings_.transport == "tunnel" ? "Internet · private VPN" : "Remembered PCs";
+            pair_status_.set_text(settings_.remember ? "Open " + chooser + " on your headset and choose Remember this PC within one minute." :
                 "Pairing is open for one minute. Select this computer on your headset.");
         } else if (pairing_id_.empty()) pair_status_.set_text("Pairing is closed.");
         return;
@@ -444,18 +447,23 @@ void MainWindow::on_event(const std::string& line) {
         const auto pin = event.get("fingerprint"), code = event.get("pairing_code");
         if (!hex_string(pin, 64) || (remembered ? !code.empty() : !hex_string(code, 32))) { append_log("Invalid server pairing information; connection details withheld."); return; }
         pin_ = pin; code_ = code; fingerprint_.set_text(pin_); pairing_code_.set_text(code_);
-        auto addresses = local_endpoints(settings_.port);
-        if (transport_.get_selected() == 1) {
+        std::vector<std::string> addresses;
+        if (settings_.transport == "lan") addresses = local_endpoints(settings_.port);
+        else {
             const auto ip = event.get("endpoint");
-            if (ip.empty() || ip.size() >= 46 || ip.find_first_not_of("abcdef0123456789:") != ip.npos) {
+            const bool v6 = ip.find(':') != ip.npos;
+            if (ip.empty() || ip.size() >= 46 || ip.find_first_not_of("abcdef0123456789:.") != ip.npos ||
+                (settings_.transport == "usb" && !v6) || !g_hostname_is_ip_address(ip.c_str())) {
                 stop_server(); return;
             }
-            addresses = {"[" + ip + "]:" + std::to_string(settings_.port)};
+            addresses = {(v6 ? "[" + ip + "]" : ip) + ":" + std::to_string(settings_.port)};
         }
         primary_endpoint_ = addresses.empty() ? "" : addresses.front();
         std::string text; for (const auto& address : addresses) { if (!text.empty()) text += '\n'; text += address; }
         endpoints_.set_text(text.empty() ? "No active IPv4 network address found. Connect to the same network as your headset." : text);
-        pairing_hint_.set_text("Compare the full fingerprint on the headset before pairing. This code authorizes only the current server session.");
+        pairing_hint_.set_text(remembered ?
+            "On the headset choose the same connection type. Compare the digits on both devices before approving." :
+            "Compare the full fingerprint on the headset before pairing. This code authorizes only the current server session.");
         pair_open_button_.set_sensitive(!server_.stopping()); pair_status_.set_text("Pairing is closed. Open it when your headset is ready.");
         copy_code_.set_sensitive(!remembered); copy_pin_.set_sensitive(!remembered); copy_endpoint_.set_sensitive(!primary_endpoint_.empty()); reveal_code_.set_sensitive(!remembered);
         legacy_pairing_->set_visible(!remembered);

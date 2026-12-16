@@ -21,6 +21,7 @@ namespace metashare::net {
 // the default LAN listener or wildcard IPv6.
 class Endpoint {
     sockaddr_storage storage_{};
+    int tunnel_index_{};
     const sockaddr_in& v4() const { return *reinterpret_cast<const sockaddr_in*>(&storage_); }
     const sockaddr_in6& v6() const { return *reinterpret_cast<const sockaddr_in6*>(&storage_); }
     sockaddr_in& v4() { return *reinterpret_cast<sockaddr_in*>(&storage_); }
@@ -80,6 +81,7 @@ class Endpoint {
     const sockaddr* addr() const { return reinterpret_cast<const sockaddr*>(&storage_); }
     sockaddr* output() {
         storage_ = {};
+        tunnel_index_ = 0;
         return reinterpret_cast<sockaddr*>(&storage_);
     }
     static constexpr socklen_t capacity() { return sizeof(sockaddr_storage); }
@@ -90,7 +92,26 @@ class Endpoint {
         return family() == AF_INET6 && scope() == peer.scope() &&
                IN6_ARE_ADDR_EQUAL(&v6().sin6_addr, &peer.v6().sin6_addr);
     }
+    // The remote profile is for a preconfigured, private L3 tunnel only.
+    // IP hints never replace TLS peer authentication.
+    bool private_address() const {
+        if (family() == AF_INET) {
+            const auto n = ntohl(v4().sin_addr.s_addr);
+            return n >> 24 == 10 || n >> 20 == 0xac1 || n >> 16 == 0xc0a8 ||
+                   n >> 22 == 0x191;
+        }
+        return family() == AF_INET6 && !scope() &&
+               (v6().sin6_addr.s6_addr[0] & 0xfe) == 0xfc;
+    }
+    std::optional<Endpoint> on_tunnel(unsigned index) const {
+        if (!private_address() || !index || index > INT32_MAX || tunnel_index_) return {};
+        Endpoint result = *this;
+        result.tunnel_index_ = static_cast<int>(index);
+        return result;
+    }
+    bool through_tunnel() const { return tunnel_index_ != 0; }
     bool accepts(const Endpoint& peer) const {
+        if (tunnel_index_ && !peer.private_address()) return false;
         if (family() != peer.family() || !peer.port()) return false;
         if (family() == AF_INET) return peer.v4().sin_addr.s_addr != INADDR_ANY;
         if (family() != AF_INET6 || IN6_IS_ADDR_UNSPECIFIED(&peer.v6().sin6_addr) ||
@@ -123,6 +144,21 @@ class Endpoint {
         if (fd<0) { error = std::strerror(errno); return -1; }
         auto local = *this;
         local.port(local_port);
+        // Match the kernel interface, not merely a local IP. Linux can
+        // otherwise receive traffic for one address through another NIC.
+        if (tunnel_index_) {
+#ifdef SO_BINDTOIFINDEX
+            if (::setsockopt(fd,SOL_SOCKET,SO_BINDTOIFINDEX,&tunnel_index_,sizeof(tunnel_index_)) < 0) {
+                error = "Cannot bind to the selected tunnel interface";
+                ::close(fd);
+                return -1;
+            }
+#else
+            error = "This build lacks interface binding support";
+            ::close(fd);
+            return -1;
+#endif
+        }
         int yes=1;
         if ((family()==AF_INET6 &&
              ::setsockopt(fd,IPPROTO_IPV6,IPV6_V6ONLY,&yes,sizeof(yes))<0) ||

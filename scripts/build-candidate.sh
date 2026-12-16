@@ -59,15 +59,20 @@ case "$1" in
       python3 /source/scripts/appimage/collect-sources.py
       dpkg-query -W > /work/ubuntu-packages.tsv'
     python3 scripts/appimage/finalize-appdir.py
-    "$WORK/build-app/src/streamer/metuxa-server" --version | grep -F "metuxa $version "
+    # Invoke the shipped entry point; the runner's FFmpeg ABI is not the
+    # pinned builder's. A host library or a build-tree RPATH must not mask
+    # a missing, misnamed or improperly linked bundle dependency.
     (cd "$WORK/AppDir"; sha256sum --quiet -c usr/share/metuxa/FILES.sha256)
+    test -s "$WORK/AppDir/usr/lib/libavcodec.so.61"
+    env -u LD_LIBRARY_PATH "$WORK/AppDir/AppRun" --server --version | grep -F "metuxa $version "
     image=metuxa-$version-x86_64.AppImage
     for replica in first second; do
       podman run --rm --network=none "${mount[@]}" "$builder" \
         bash /source/scripts/appimage/pack.sh "/work/$replica.AppImage"
     done
     cmp "$WORK/first.AppImage" "$WORK/second.AppImage"
-    bash scripts/test-packaged-streaming.sh "$WORK/first.AppImage"
+    "$WORK/first.AppImage" --appimage-extract-and-run --server --version | grep -F "metuxa $version "
+    podman unshare bash scripts/test-packaged-streaming.sh "$WORK/first.AppImage" --podman-userns
     cp "$WORK/first.AppImage" "$out/$image"
     bash scripts/appimage/package-dependency-sources.sh "$out/metuxa-$version-dependency-sources.tar.gz"
     git -C "$root" archive --format=tar --prefix="metuxa-$version/" "$sha" | gzip -n > "$out/metuxa-$version-source.tar.gz"
@@ -79,3 +84,4 @@ cd "$out"
 # The command redirection must not introduce the checksum file into its own list.
 sha256sum -- * > SHA256SUMS
 sha256sum --check --strict SHA256SUMS
+cat SHA256SUMS

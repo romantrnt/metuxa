@@ -44,14 +44,19 @@ final class TrustedDevicesDialog {
     private static SharedPreferences hints(Context app) {
         return app.getSharedPreferences("metuxa_route_hints", Context.MODE_PRIVATE);
     }
-    static void rememberAddress(Context app, String pin, HostEndpoint endpoint) {
-        hints(app).edit().putString(pin, endpoint.host).putInt(pin + ".port", endpoint.port).apply();
+    static void rememberAddress(Context app, String pin, HostEndpoint endpoint, PeerRoute via) {
+        String key = via.hintKey(pin);
+        if (key != null) hints(app).edit().putString(key, endpoint.host).putInt(key + ".port", endpoint.port).apply();
     }
     private HostEndpoint lastAddress(String pin) {
         try {
             SharedPreferences entries = hints(app);
-            return new HostEndpoint(entries.getString(pin, ""), entries.getInt(pin + ".port", 0));
-        } catch (ClassCastException | IllegalArgumentException e) { return null; }
+            String key = route.hintKey(pin);
+            if (key == null) return null;
+            HostEndpoint saved = new HostEndpoint(entries.getString(key, ""), entries.getInt(key + ".port", 0));
+            if (route instanceof PrivateTunnel) TunnelEndpoint.parse(saved.host);
+            return saved;
+        } catch (ClassCastException | IllegalArgumentException | IOException e) { return null; }
     }
     private static void worker(Runnable action) {
         Thread t = new Thread(action, "MetuxaTrustedDevice");
@@ -97,11 +102,14 @@ final class TrustedDevicesDialog {
         LinearLayout page = QuestUi.column(owner); scroll.addView(page);
         int p = QuestUi.dp(owner, 20);
         page.setPadding(p,p,p,p);
-        page.addView(QuestUi.text(owner, "On your PC, turn on Remember headsets. Pair once, then connect without another code.",
+        boolean vpn = route instanceof PrivateTunnel;
+        page.addView(QuestUi.text(owner, vpn ?
+                "Use the private VPN address from your PC. This won't use Wi-Fi discovery or saved LAN addresses." :
+                "On your PC, turn on Remember headsets. Pair once, then connect without another code.",
                 14, QuestUi.color(owner, R.color.quest_muted)));
         for (String pin : devices) {
             QuestUi.space(page, 16);
-            HostEndpoint last = route == PeerRoute.LAN ? lastAddress(pin) : null;
+            HostEndpoint last = lastAddress(pin);
             QuestUi.heading(page, label(pin));
             if (last != null) {
                 Button use = QuestUi.button(owner, "Connect to " + last.key(), true);
@@ -123,9 +131,10 @@ final class TrustedDevicesDialog {
             page.addView(QuestUi.text(owner, current.key() + "  ·  On the PC, choose Pair a headset.",
                 14, QuestUi.color(owner, R.color.quest_muted)));
             pair.setOnClickListener(v -> choose(current, null));
-        } else page.addView(QuestUi.text(owner, "To pair, enter a PC address or choose Find nearby PCs first.",
+        } else page.addView(QuestUi.text(owner, vpn ? "To add a PC, enter its private VPN address on the connection screen first." :
+                "To pair, enter a PC address or choose Find nearby PCs first.",
                 14, QuestUi.color(owner, R.color.quest_muted)));
-        present(new AlertDialog.Builder(owner).setTitle("Remembered PCs").setView(scroll)
+        present(new AlertDialog.Builder(owner).setTitle(vpn ? "Internet · private VPN" : "Remembered PCs").setView(scroll)
                 .setNegativeButton("Close", (d,w) -> cancel()).create());
     }
     private void choose(HostEndpoint endpoint, String pin) {
@@ -155,7 +164,8 @@ final class TrustedDevicesDialog {
                     worker(() -> {
                         try {
                             AndroidPeerKeys.forget(app, pin);
-                            hints(app).edit().remove(pin).remove(pin + ".port").apply();
+                            hints(app).edit().remove(pin).remove(pin + ".port")
+                                    .remove(pin + ".vpn").remove(pin + ".vpn.port").apply();
                             owner.runOnUiThread(() -> { if (active(turn)) status.set("PC forgotten on this headset.", false); });
                         } catch (Exception e) { error(turn, "Could not remove the headset key. Revoke access on the PC."); }
                     });
@@ -224,7 +234,7 @@ final class TrustedDevicesDialog {
                 if (stopped) return;
                 AndroidPeerKeys.commit(app, pin, alias);
                 alias = null;
-                if (selected == PeerRoute.LAN) rememberAddress(app, pin, endpoint);
+                rememberAddress(app, pin, endpoint, selected);
                 owner.runOnUiThread(() -> {
                     if (attempt != this || !active(turn) || stopped) return;
                     attempt = null; PeerRoute transfer = takeRoute(); cancel();

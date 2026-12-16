@@ -97,8 +97,9 @@ abstract class BaseStreamActivity extends Activity implements RemoteSurfaceView.
                 if (!current()) return; displayFailure = null; forwarder.connected();
                 if (primary()) {
                     connection.connected = true;
-                    if (connection.remembered != null && connection.remembered.route == PeerRoute.LAN)
-                        TrustedDevicesDialog.rememberAddress(getApplicationContext(), connection.pin, connection.endpoint);
+                    if (connection.remembered != null)
+                        TrustedDevicesDialog.rememberAddress(getApplicationContext(), connection.pin, connection.endpoint,
+                                connection.remembered.route);
                     updateMonitors();
                 }
                 showStatus(streamingStatus());

@@ -54,9 +54,11 @@ bool RtpServer::start(std::uint16_t signaling_port, std::string& err) {
     // Build the packetizers up front so the HELLO and the wire agree on
     // SSRC/PT.
     if (video_.codec == proto::Codec::kH265) {
-        video_packer_ = std::make_unique<rtp::H265RtpPacketizer>(video_ssrc_);
+        video_packer_ = std::make_unique<rtp::H265RtpPacketizer>(video_ssrc_,
+            route_.through_tunnel() ? rtp::Path::tunnel : rtp::Path::local);
     } else {
-        video_packer_ = std::make_unique<rtp::H264RtpPacketizer>(video_ssrc_);
+        video_packer_ = std::make_unique<rtp::H264RtpPacketizer>(video_ssrc_,
+            route_.through_tunnel() ? rtp::Path::tunnel : rtp::Path::local);
     }
     audio_packer_ = std::make_unique<rtp::OpusRtpPacketizer>(audio_ssrc_);
 
@@ -142,9 +144,11 @@ void RtpServer::update_display_format(const VideoFormat& v) {
     std::scoped_lock lock(peer_mu_, send_mu_);
     video_ = v;
     if (v.codec == proto::Codec::kH265)
-        video_packer_ = std::make_unique<rtp::H265RtpPacketizer>(video_ssrc_);
+        video_packer_ = std::make_unique<rtp::H265RtpPacketizer>(video_ssrc_,
+            route_.through_tunnel() ? rtp::Path::tunnel : rtp::Path::local);
     else
-        video_packer_ = std::make_unique<rtp::H264RtpPacketizer>(video_ssrc_);
+        video_packer_ = std::make_unique<rtp::H264RtpPacketizer>(video_ssrc_,
+            route_.through_tunnel() ? rtp::Path::tunnel : rtp::Path::local);
 }
 
 void RtpServer::on_connect(const net::Endpoint& peer) {

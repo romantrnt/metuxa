@@ -34,6 +34,10 @@ inline constexpr std::size_t kRtpHeaderSize = 12;
 // Largest RTP packet we emit (header + payload). Stays well under a 1500-byte
 // Ethernet frame once IP + UDP headers are added.
 inline constexpr std::size_t kMaxPacketSize = 1400;
+// 1152 RTP + 32 MXG1 + 8 UDP + 40 IPv6 = 1232 bytes inside a tunnel.
+// Outer encapsulation overhead must be included by the VPN's own MTU.
+inline constexpr std::size_t kTunnelPacketSize = 1152;
+enum class Path { local, tunnel };
 
 // One complete RTP packet (header + payload), ready for sendto().
 using Packet = std::vector<std::uint8_t>;
@@ -54,8 +58,9 @@ inline std::uint16_t seq_of(const Packet& p) {
 class PacketizerBase {
   public:
     PacketizerBase(std::uint32_t ssrc, std::uint8_t payload_type,
-                   std::uint32_t clock_rate)
-        : ssrc_(ssrc), pt_(payload_type), clock_rate_(clock_rate) {}
+                   std::uint32_t clock_rate, Path path = Path::local)
+        : ssrc_(ssrc), pt_(payload_type), clock_rate_(clock_rate),
+          budget_(path == Path::tunnel ? kTunnelPacketSize : kMaxPacketSize) {}
 
     virtual ~PacketizerBase() = default;
 
@@ -79,6 +84,7 @@ class PacketizerBase {
     const std::uint32_t ssrc_;
     const std::uint8_t pt_;
     const std::uint32_t clock_rate_;
+    const std::size_t budget_;
     std::atomic<std::uint16_t> seq_{0};
 };
 
@@ -87,8 +93,8 @@ class PacketizerBase {
 // bit is set on the final packet of the access unit.
 class H265RtpPacketizer : public PacketizerBase {
   public:
-    explicit H265RtpPacketizer(std::uint32_t ssrc)
-        : PacketizerBase(ssrc, kVideoPayloadType, kVideoClockRate) {}
+    explicit H265RtpPacketizer(std::uint32_t ssrc, Path path = Path::local)
+        : PacketizerBase(ssrc, kVideoPayloadType, kVideoClockRate, path) {}
 
     // data/size is one Annex B access unit. Appends complete RTP packets to
     // out.
@@ -101,8 +107,8 @@ class H265RtpPacketizer : public PacketizerBase {
 // open a hardware HEVC encoder and fell back to software H.264.
 class H264RtpPacketizer : public PacketizerBase {
   public:
-    explicit H264RtpPacketizer(std::uint32_t ssrc)
-        : PacketizerBase(ssrc, kVideoPayloadType, kVideoClockRate) {}
+    explicit H264RtpPacketizer(std::uint32_t ssrc, Path path = Path::local)
+        : PacketizerBase(ssrc, kVideoPayloadType, kVideoClockRate, path) {}
 
     void packetize(const std::uint8_t* data, std::size_t size,
                    std::int64_t pts_usec, std::vector<Packet>& out) override;

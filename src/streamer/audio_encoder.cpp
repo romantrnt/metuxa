@@ -67,10 +67,16 @@ bool AudioEncoder::open(const AudioEncoderConfig& cfg, std::string& err) {
     ctx->bit_rate = static_cast<std::int64_t>(cfg.bitrate_kbps) * 1000;
     // Drive PTS in microseconds to match the rest of MetaShare.
     ctx->time_base = AVRational{1, 1'000'000};
-    // VBR is on by default and gives better quality per bit; for tight CBR
-    // we'd set AV_CODEC_FLAG_QSCALE here. 96 kbps stereo Opus is transparent
-    // for desktop audio in either mode.
-    av_opt_set(ctx->priv_data, "vbr", "on", 0);
+    // One Opus frame maps to one RTP packet. Avoid a VBR spike above
+    // tunnel MTU; never truncate an encoded frame. Standard 10 ms at
+    // the supported maximum of 256 kbps is 320 bytes.
+    if (cfg.tunnel && (cfg.frame_ms > 20 || cfg.bitrate_kbps > 256 ||
+            av_opt_set(ctx->priv_data, "vbr", "off", 0) < 0)) {
+        err = "Cannot cap Opus frames for the private tunnel";
+        avcodec_free_context(&ctx);
+        return false;
+    }
+    if (!cfg.tunnel) av_opt_set(ctx->priv_data, "vbr", "on", 0);
     int rc = av_opt_set(ctx->priv_data, "frame_duration",
                         std::to_string(cfg.frame_ms).c_str(), 0);
     if (rc < 0) {

@@ -27,6 +27,7 @@ struct AudioEncoderConfig {
     AudioFormat format;
     int bitrate_kbps = 96;  // Opus default; matches the wire protocol default
     int frame_ms = kAudioFrameMs;  // integer durations: 5/10/20/40/60 ms
+    bool tunnel = false;
 };
 
 // Called for each encoded Opus packet. data is valid only for the duration of

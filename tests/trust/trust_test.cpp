@@ -35,7 +35,9 @@ int main(int argc,char** argv) {
     });
     credentials->set_pairing_gate(gate);
     assert(gate->arm(true) && !gate->reserve(false));
+    std::atomic<int> keyframes{};
     RtpServer server;
+    server.on_keyframe_request=[&]{ ++keyframes; };
     server.set_security(credentials);
     server.set_listener(*net::Endpoint::numeric(address));
     server.set_video_format({640,360,30,1,proto::Codec::kH264});
@@ -47,6 +49,15 @@ int main(int argc,char** argv) {
     while(std::getline(std::cin,cmd)) {
         if(cmd=="STOP") break;
         if(cmd=="COUNT") std::cout<<peers->peers().size()<<std::endl;
+        else if(cmd=="FRAME") {
+            // A test marker, not captured content.
+            const std::uint8_t frame[]{0,0,0,1,0x65,0x29,0x31,0x8b,0x23,0x64};
+            server.broadcast_video(frame,sizeof(frame),1000000,true);
+        } else if(cmd=="AWAIT_PLI") {
+            // First request comes from READY; the next must be authenticated RTCP.
+            for(int i=0;i<200 && keyframes.load()<2;++i) std::this_thread::sleep_for(10ms);
+            std::cout<<keyframes.load()<<std::endl;
+        }
         else if(cmd=="REVOKE") {
             auto enrolled=peers->peers();
             assert(enrolled.size()==1 && peers->revoke(enrolled.front()));

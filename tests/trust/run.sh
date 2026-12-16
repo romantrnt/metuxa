@@ -15,6 +15,7 @@ for name in a b; do
         -keyalg EC -groupname secp256r1 -alias quest -dname 'CN=Test client' -validity 1 -noprompt
 done
 src=client/quest/app/src/main/java/com/metashare/client
-"$JAVAC" -encoding UTF-8 -Xlint:all -Werror -d "$work" tests/trust/TrustReplay.java \
+"$JAVAC" -encoding UTF-8 -Xlint:all -Werror -d "$work" tests/trust/TrustReplay.java tests/trust/RelayReplay.java \
     "$src/TrustedChannel.java" "$src/PairingCode.java" "$src/SecureTransport.java"
 timeout 50 "$JAVA" -ea -cp "$work" com.metashare.client.TrustReplay "$work/trust" "$work"
+timeout 30 "$JAVA" -ea -cp "$work" com.metashare.client.RelayReplay "$work/trust" "$work"

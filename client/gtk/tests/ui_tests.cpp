@@ -195,7 +195,15 @@ struct ControlUiTest {
             w.stack_.set_visible_child("stream");
             w.menu_button_.popup(); w.menu_popover_.popdown(); return false;
         case 6:
-            check(!w.menu_popover_.get_visible(), "overflow dismisses without navigation"); return true;
+            check(!w.menu_popover_.get_visible(), "overflow dismisses without navigation");
+            w.menu_button_.popup(); g_signal_emit_by_name(w.pcvr_button_.gobj(), "clicked"); return false;
+        case 7:
+            check(w.pcvr_window_.get_visible() && !w.pcvr_confirm_, "PC VR opens without launching a dashboard");
+            check(snapshot("pc-vr", &w.pcvr_window_), "PC VR companion view");
+            check(escape_window(w.pcvr_window_), "Escape handled in PC VR");
+            check(!w.pcvr_window_.get_visible() && w.stack_.get_visible_child_name() == "stream",
+                  "PC VR dismissal leaves desktop settings intact");
+            return true;
         default: return true;
         }
     }
@@ -245,6 +253,9 @@ struct ControlUiTest {
             if (!w.input_active_[0]) break;
             w.on_event(R"({"state":"connected"})");
             check(w.status_badge_.get_text() == "Connected", "authenticated connected status");
+            w.open_pcvr();
+            for (const auto& action : w.pcvr_launch_) check(!action.get_sensitive(), "no XR launch during sharing");
+            w.pcvr_window_.close();
             w.open_preferences(); ++step; break;
         case 5:
             check(snapshot("settings", &w.preferences_window_), "settings screenshot");

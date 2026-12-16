@@ -85,10 +85,10 @@ void H265RtpPacketizer::packetize(const std::uint8_t* data, std::size_t size,
     });
     if (nals.empty()) return;
 
-    const std::size_t single_max = kMaxPacketSize - kRtpHeaderSize;  // 1388
+    const std::size_t single_max = budget_ - kRtpHeaderSize;
     // FU payload budget per packet: MTU - RTP hdr - 2 PayloadHdr - 1 FU hdr.
     const std::size_t fu_payload_max =
-        kMaxPacketSize - kRtpHeaderSize - 3;  // 1385
+        budget_ - kRtpHeaderSize - 3;
 
     for (std::size_t ni = 0; ni < nals.size(); ++ni) {
         const auto& nal = nals[ni];
@@ -152,9 +152,9 @@ void H264RtpPacketizer::packetize(const std::uint8_t* data, std::size_t size,
     });
     if (nals.empty()) return;
 
-    const std::size_t single_max = kMaxPacketSize - kRtpHeaderSize;
+    const std::size_t single_max = budget_ - kRtpHeaderSize;
     // FU-A payload budget: MTU - RTP hdr - 1 FU indicator - 1 FU header.
-    const std::size_t fu_payload_max = kMaxPacketSize - kRtpHeaderSize - 2;
+    const std::size_t fu_payload_max = budget_ - kRtpHeaderSize - 2;
 
     for (std::size_t ni = 0; ni < nals.size(); ++ni) {
         const auto& nal = nals[ni];

@@ -1,5 +1,7 @@
 #pragma once
 #include "control_model.hpp"
+#include "xr_companion.hpp"
+#include <array>
 #include "app_preferences.hpp"
 #include "system_appearance.hpp"
 #include "update_manager.hpp"
@@ -21,6 +23,9 @@ private:
     void build_ui();
     void build_preferences();
     void build_about();
+    void build_pcvr();
+    void open_pcvr();
+    void confirm_pcvr(metuxa::control::xr::Route route);
     void open_preferences();
     void open_about();
     void apply_preferences();
@@ -84,7 +89,12 @@ private:
     Gtk::Switch animations_, auto_scroll_, remember_window_;
     Gtk::MenuButton menu_button_;
     Gtk::Popover menu_popover_;
-    Gtk::Window preferences_window_, about_window_;
+    Gtk::Window preferences_window_, about_window_, pcvr_window_;
+    Gtk::Button pcvr_button_{"PC VR companions"};
+    Gtk::Label pcvr_detail_;
+    std::array<Gtk::Label, 3> pcvr_status_;
+    std::array<Gtk::Button, 3> pcvr_launch_;
+    Glib::RefPtr<Gtk::AlertDialog> pcvr_confirm_;
     Gtk::Button preferences_button_{"Settings"}, about_button_{"About metuxa"};
     Gtk::Button check_update_{"Check now"}, download_update_{"Download update"}, install_update_{"Install update"}, cancel_update_{"Cancel download"}, skip_update_{"Skip this version"};
     Gtk::Label update_status_, update_detail_;

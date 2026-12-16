@@ -1,5 +1,11 @@
 # Pairing with a comparison code
 
+For one approval across sessions, enable **Remember headsets** on the PC
+and use [Remembered PCs](TRUST.md). [USB and Internet connections](ROUTING.md)
+use that same device identity. The instructions below describe session-only LAN.
+
+## One PC launch
+
 On the PC, start metuxa and choose **Pair a headset**. On Quest, select the PC and choose **Connect** with the manual fingerprint and token fields empty. Both screens show a code such as `04159 21357`. Compare every digit, then confirm on both screens. Reject either screen if the codes differ or you did not start the request.
 
 The PC opens pairing for 60 seconds. One request uses that window. A failed, rejected or cancelled request needs a new window; the app does not retry pairing automatically. There can be only one pending request across all monitors. The PC admits at most ten requests per server run and requires two seconds between attempts. Stop and Start creates a new certificate and revokes the old token.

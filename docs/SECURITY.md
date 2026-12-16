@@ -1,6 +1,17 @@
 # Security model
 
-## Session setup
+## Which identity is in use?
+
+- Default LAN: the session-only fingerprint and token described below.
+- **Remember headsets**: [mutual TLS 1.3 and explicit device enrollment](TRUST.md).
+  A matching IP, SSID, discovery entry or old token is never authorization.
+  Stop ends the running session. **Forget** also revokes future connections.
+  A remembered PC requires a protected Linux account and private local storage.
+- USB and [Internet over a private VPN](ROUTING.md) require the remembered
+  path. The TLS handshake and media encryption still terminate at the PC and
+  the headset, including when a VPN forwards packets through a VPS.
+
+## Session-only LAN setup
 
 An explicit server Start creates an ephemeral P-256 certificate and a 128-bit random pairing secret in memory. All monitor listeners share this run's identity. The private status pipe passes the certificate SHA-256 fingerprint and pairing secret to the local control app, separate from ordinary server logs. No persistent server private key or unattended trust grant is created.
 
@@ -32,17 +43,17 @@ No global hand-tracking permission is changed. Movement/hover, clicks/drag and s
 
 ## Operational limits
 
-- Use a trusted local network. Do not configure port forwarding or a public listener.
+- Use a trusted LAN or a deliberately configured private path. Never forward Metuxa ports to the Internet or expose a public listener.
 - A network peer can still attempt denial of service; TLS does not prevent connection flooding or radio interference.
 - Status/private pairing output is sensitive. Do not redirect it into a shared logfile. The GUI diagnostic export excludes pairing details and input contents.
 - This does not protect against a compromised laptop, headset, OS, compositor, process debugger or malicious local user with equivalent account access.
-- Ephemeral identity changes every server start. This favors explicit pairing and revocation over unattended convenience.
+- In session-only mode the ephemeral identity changes every server start. This favors explicit pairing and revocation over unattended convenience.
 - No claims are made about DRM capture, privileged desktops, accessibility tools, or protection against physical access.
 
 ## Wire profile and resource bounds
 
-- Discovery is `METUXAD1`, version 5, UDP 7877 by default. TLS starts on TCP 7878 (each additional monitor uses the next port). Discovery never carries a trust grant or pairing secret.
-- A normal streaming connection starts with `AUTH ` followed by exactly 32 hex characters. Only after its constant-time token comparison succeeds does the server send `HELLO`. The SHA-256 pin is checked inside the Android trust manager during the TLS handshake, before any application secret is sent.
+- LAN discovery is `METUXAD1`, version 5, UDP 7877 by default. TLS starts on TCP 7878 (each additional monitor uses the next port). Discovery never carries a trust grant or pairing secret.
+- A session-only streaming connection starts with `AUTH ` followed by exactly 32 hex characters. Only after its constant-time token comparison succeeds does the server send `HELLO`. The SHA-256 pin is checked inside the Android trust manager during the TLS handshake, before any application secret is sent.
 - GCM datagrams are `MXG1`, a one-byte direction (1 server, 2 client), three zero reserved bytes, an unsigned 64-bit big-endian counter, ciphertext, and a 16-byte tag. The complete 16-byte header is AAD. Nonces are the per-key random 4-byte prefix followed by the counter. Counters begin at 1 and stop before 2^32; a connection must be renewed at that limit. Every retransmission gets a new counter.
 - The receiver commits its 2048-packet replay window only after successful authentication. Media plaintext is limited to 1500 bytes; ordinary video RTP packets are at most 1400 bytes, plus 32 bytes of authenticated-envelope overhead.
 - The client uses the authenticated TLS peer's address and HELLO's authenticated UDP port. The server accepts feedback only from the TLS peer's address and READY's exact UDP port. Both validate AEAD before RTP/RTCP parsing.

@@ -50,6 +50,9 @@ public:
                 }
                 self.reply(call, self.scheme, old);
             },
+            .get_property = nullptr,
+            .set_property = nullptr,
+            .padding = {},
         };
         registration_ = g_dbus_connection_register_object(connection_,
             "/org/freedesktop/portal/desktop", info_->interfaces[0], &table,

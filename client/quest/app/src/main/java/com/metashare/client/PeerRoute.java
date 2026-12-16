@@ -11,9 +11,13 @@ interface PeerRoute extends AutoCloseable {
     InetAddress resolve(String host) throws IOException;
     void bind(Socket socket) throws IOException;
     void bind(DatagramSocket socket) throws IOException;
+    // A dial hint is neither a credential nor proof of device identity.
+    // Ephemeral link-local scopes are never persisted.
+    default String hintKey(String pin) { return null; }
     default void watch(Runnable onLoss) {}
     @Override default void close() {}
     PeerRoute LAN = new PeerRoute() {
+        public String hintKey(String pin) { return pin; }
         public InetAddress resolve(String host) throws IOException { return InetAddress.getByName(host); }
         public void bind(Socket socket) {}
         public void bind(DatagramSocket socket) {}

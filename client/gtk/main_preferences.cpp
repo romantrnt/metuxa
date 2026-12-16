@@ -112,7 +112,7 @@ void MainWindow::build_about() {
         box->append(*value);
     };
     centered("Your Linux desktop on Meta Quest.");
-    centered("Share screens and sound over your local network. Pair your headset and choose when it can control your PC.", "setting-detail");
+    centered("Share screens and sound on LAN, USB or a private VPN. Pair your headset and choose when it can control your PC.", "setting-detail");
     auto* project = Gtk::make_managed<Gtk::LinkButton>("https://github.com/romantrnt/metuxa", "metuxa on GitHub"); box->append(*project);
     centered("An independent continuation of MetaShare.", "setting-detail");
     auto* upstream = Gtk::make_managed<Gtk::LinkButton>("https://github.com/makemake-kbo/metashare", "Original project"); box->append(*upstream);

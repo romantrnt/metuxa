@@ -31,6 +31,7 @@ extern "C" {
 #include "app_support.hpp"
 #include "secure_transport.hpp"
 #include "discovery.hpp"
+#include "tunnel_link.hpp"
 #include "usb_link.hpp"
 #include "usb_mdns.hpp"
 #include "encoder.hpp"
@@ -187,6 +188,7 @@ struct Options {
     bool validate_only = false;
     std::string trust_dir;
     std::string usb_interface;
+    std::string tunnel_interface;
     bool initialize_trust = false;
 };
 
@@ -206,6 +208,7 @@ void usage(const char* argv0) {
       "  --bitrate <1000..100000>              encoder ceiling kbps, default 8000\n"
       "  --codec <hevc|h264> --no-hw           codec and software fallback\n"
       "  --port <1024..65533>                 TLS base port, default 7878\n"
+      "  --tunnel-interface <auto|interface>  private point-to-point VPN, remembered mode only\n"
       "  --usb-interface <auto|interface>     scoped CDC-NCM IPv6, remembered mode only\n"
       "  --bind-address <numeric-local-IP>    bind TLS + media to one address; disables broadcast\n"
       "  --no-discovery                      disable UDP discovery 7877\n"
@@ -245,6 +248,10 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if(a=="--status-fd"){if(!val(o.status_fd) || o.status_fd<3)return false;}
         else if(a=="--control-fd"){if(!val(o.control_fd) || o.control_fd<3)return false;}
         else if(a=="--port"){int n;if(!val(n) || n<1024 || n>65533)return false;o.port=static_cast<std::uint16_t>(n);}
+        else if(a=="--tunnel-interface") {
+            if(!o.tunnel_interface.empty() || !str(o.tunnel_interface) || !net::TunnelLink::valid_name(o.tunnel_interface)) return false;
+            o.discovery=false;
+        }
         else if(a=="--usb-interface") {
             if(!o.usb_interface.empty() || !str(o.usb_interface) || !net::UsbLink::valid_name(o.usb_interface)) return false;
         }
@@ -264,6 +271,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if(a=="--no-input")o.input=false;
         else {std::fprintf(stderr,"Unknown or incomplete option: %s\n",a.c_str());return false;}
     }
+    if(!o.tunnel_interface.empty() && (o.listener || !o.usb_interface.empty() || o.trust_dir.empty())) return false;
     if(!o.usb_interface.empty() && (o.listener || o.trust_dir.empty())) return false;
     if(!o.trust_dir.empty() && (o.control_fd<0 || o.status_fd<0 || o.control_fd==o.status_fd)) return false;
     if(o.source!="test" && o.source!="portal" && o.source!="window" && o.source!="mutter")return false;
@@ -499,6 +507,14 @@ int main(int argc, char** argv) {
     app::Status status;
     if(!status.init(opt.status_fd,status_err)){std::fprintf(stderr,"%s\n",status_err.c_str());return 2;}
     status.state("starting", "Initializing protected session");
+    std::optional<net::TunnelLink> tunnel;
+    if (!opt.tunnel_interface.empty()) {
+        tunnel = net::TunnelLink::select(net::TunnelLink::active(), opt.tunnel_interface);
+        if (!tunnel || !(opt.listener = tunnel->local())) {
+            status.state("error","No unique private VPN interface. Connect one point-to-point tunnel with MTU 1280 or higher.");
+            return 1;
+        }
+    }
     std::optional<net::UsbLink> usb;
     if(!opt.usb_interface.empty()) {
         usb = net::UsbLink::select(net::UsbLink::active(), opt.usb_interface);
@@ -523,7 +539,7 @@ int main(int argc, char** argv) {
     if(!credentials){status.state("error","Unable to create TLS identity");std::fprintf(stderr,"TLS initialization failed: %s\n",status_err.c_str());return 1;}
     const auto security_event=devices ?
         "{\"type\":\"trusted_security\",\"fingerprint\":"+app::quote(devices->host_pin())+
-            (usb ? ",\"endpoint\":"+app::quote(usb->address) : "")+"}" :
+            (usb || tunnel ? ",\"endpoint\":"+app::quote(usb ? usb->address : tunnel->address) : "")+"}" :
         "{\"type\":\"security\",\"fingerprint\":"+app::quote(credentials->fingerprint())+
         ",\"pairing_code\":"+app::quote(credentials->pairing_code())+"}";
     if(!status.emit(security_event)){
@@ -766,7 +782,7 @@ int main(int argc, char** argv) {
     DiscoveryResponder discovery;
     net::UsbMdns usb_mdns;
     if (usb && opt.discovery && !g_stop) usb_mdns.start(usb->index,opt.port);
-    if (!usb && opt.discovery && !g_stop) {
+    if (!usb && !tunnel && opt.discovery && !g_stop) {
         if (!discovery.start(opt.port, static_cast<std::uint16_t>(opt.monitors),
                              err))
             std::fprintf(stderr, "warning: discovery disabled: %s\n",
@@ -957,6 +973,7 @@ int main(int argc, char** argv) {
             AudioEncoderConfig acfg;
             acfg.format = audio_fmt;
             acfg.bitrate_kbps = opt.audio_bitrate_kbps;
+            acfg.tunnel = tunnel.has_value();
             if (!ac->encoder->open(acfg, err)) {
                 std::fprintf(stderr,
                              "[audio:%u] encoder open failed: %s — disabling\n",
@@ -1050,6 +1067,11 @@ int main(int argc, char** argv) {
     int previous_peers=0;
     unsigned route_tick=0;
     while (!g_stop) {
+        if (tunnel && (route_tick++ % 5 == 0) && net::TunnelLink::select(net::TunnelLink::active(), tunnel->name) != tunnel) {
+            status.state("error","VPN disconnected or changed. Restore your private route and start sharing again.");
+            g_stop=1;
+            break;
+        }
         if (usb && (route_tick++ % 5 == 0) && net::UsbLink::select(net::UsbLink::active(), usb->name) != usb) {
             status.state("error","USB disconnected. Restore the cable and restart sharing to reconnect.");
             g_stop=1;
