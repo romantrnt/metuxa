@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Install build and test dependencies
         run: >-
           sudo apt-get update && sudo apt-get install -y meson ninja-build g++ pkg-config
@@ -28,6 +30,12 @@ jobs:
           meson test -C build --print-errorlogs
       - name: Cross-language secure transport and input queue
         run: JAVA=/usr/lib/jvm/java-17-openjdk-amd64/bin/java JAVAC=/usr/lib/jvm/java-17-openjdk-amd64/bin/javac bash tests/security/run.sh
+      - name: Feedback, playout, capture freshness and scoped loopback
+        run: |
+          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sh tests/latency/run.sh
+          sh tests/routing/run.sh
       - name: Isolated desktop UI regression tests
         run: bash client/gtk/tests/run-isolated-ui.sh "$PWD/build/client/gtk/metuxa-ui-tests"
   android:
@@ -35,6 +43,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -47,4 +57,35 @@ jobs:
         run: gradle --no-daemon testCore lintRelease assembleRelease
       - name: Native Android View layouts and interactions
         run: client/quest/tests/ui/run.sh --online
+      - name: Assemble exact-commit Android candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/metuxa-0.5.0-candidate'
+        run: bash scripts/build-candidate.sh android "$GITHUB_SHA" "$RUNNER_TEMP/android-candidate"
+      - name: Archive unsigned Android candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/metuxa-0.5.0-candidate'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: metuxa-0.5.0-unsigned-android-${{ github.sha }}
+          path: ${{ runner.temp }}/android-candidate/
+          if-no-files-found: error
+          retention-days: 3
+  appimage:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/metuxa-0.5.0-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install candidate host tools (not bundled dependencies)
+        run: sudo apt-get update && sudo apt-get install -y podman ffmpeg iproute2 python3-cryptography
+      - name: Assemble, compare and smoke the locked AppImage
+        run: bash scripts/build-candidate.sh appimage "$GITHUB_SHA" "$RUNNER_TEMP/linux-candidate"
+      - name: Archive Linux candidate and source correspondence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: metuxa-0.5.0-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/linux-candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
 # Signing keys stay outside the repository. CI never publishes a release.

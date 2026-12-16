@@ -25,7 +25,7 @@ streamer_deps = [
   threads_dep, avcodec_dep, avutil_dep, swscale_dep, swresample_dep, dependency('openssl'),
 ]
 
-streamer_args = []
+streamer_args = ['-DMETUXA_VERSION="' + meson.project_version() + '"']
 
 # Both the xdg-desktop-portal source and the Mutter ScreenCast source need
 # sdbus-c++ + libpipewire. Either being enabled makes them hard requirements.
