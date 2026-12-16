@@ -1,4 +1,4 @@
-# Metuxa point-to-point transport candidate
+# Metuxa network and USB connections
 
 No option changes the existing IPv4 LAN default. The raw-RTP Linux host accepts one explicitly selected local address with `--bind-address`. The TLS listener and its ephemeral UDP socket use the same address family and local address; IPv6 is v6-only. The host disables LAN broadcast discovery in this mode. The option accepts loopback, RFC 1918 IPv4, shared-address IPv4, link-local IPv4, IPv6 ULA and IPv6 link-local with a non-zero local interface index or interface name. It does not create routes, interfaces, firewall rules or tunnels. Explicit invalid addresses, unavailable local addresses and missing IPv6 scope must fail, never fall back to wildcard binding.
 
@@ -21,7 +21,7 @@ Run `sh tests/routing/run.sh` in an isolated Linux environment with IPv4 and IPv
    startup rather than listening on Wi-Fi. Use **Pair a headset** for a new PC.
 3. Choose the local USB peer on Quest, then select the previously verified PC,
    or choose **Remember this PC** and compare the full code on both screens.
-   Network-scoped mDNS requires API 34 on this candidate and an existing Avahi
+   Network-scoped mDNS requires API 34 in Metuxa 0.5.0 and an existing Avahi
    daemon on the host. Without it, enter the PC address shown by Metuxa
    (the fe80:: part only, no [brackets], port or %zone) and the separate port.
 4. Disconnect all screens to release USB. After unplugging, reattach and

@@ -63,7 +63,7 @@ session setup on loopback, and a Java approval harness. Existing PAIR1 tests
 stay separate. Device Keystore behavior, OS consent, GUI lifecycle and input
 release on physical disconnect remain separate acceptance tests.
 
-## Try it on the candidate
+## Pair a remembered headset
 
 1. Before starting the Linux server, enable **Connection → Remember headsets**.
    Start sharing. Open **Pair a headset** on the connection page. If this is a
@@ -79,7 +79,7 @@ release on physical disconnect remain separate acceptance tests.
    updates the address hint. The three panels and metadata probe each perform
    their own handshake. Previously saved manual profiles stay separate.
 4. Revoke a headset on the PC with **Forget** → **Disconnect and forget**.
-   On Quest, **Forget PC** deletes the local key, not the PC's access list.
+   On Quest, **Forget** deletes the local key, not the PC's access list.
    If pairing was interrupted after host approval, revoke the stale entry
    there as well. Remote input is still opt-in per PC session.
 

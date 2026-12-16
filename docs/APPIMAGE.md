@@ -1,6 +1,6 @@
 # Linux AppImage build and compatibility
 
-These commands target the 0.5.0 source candidate. See [the release page](https://github.com/romantrnt/metuxa/releases/latest) for what is actually available.
+These commands build the Linux package from source. For Metuxa 0.5.0, use [release source 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9) or download the [official AppImage](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage).
 
 ## Contents and requirements
 
@@ -37,7 +37,7 @@ Inside the AppImage, `usr/share/metuxa/` contains:
 - `application-source.sha256`: application source inputs for comparison with the Git source archive.
 - `SOURCE-INDEX.json`: hashes and sizes of the dependency source files.
 
-Full license texts are included, including referenced Debian common licenses and the separately linked static runtime libraries. NVIDIA headers are MIT; proprietary GPU drivers are not bundled. The 0.5.0 candidate reuses **only the ELF loader prefix** from the verified 0.4.2 AppImage. Its exact SHA-256 matches the original locally built loader in the lock, not an upstream-signed executable. See `runtime-provenance.txt` inside the image, `RUNTIME.txt` alongside it and [the provenance checks](CANDIDATE.md#appimage-runtime-provenance).
+Full license texts are included, including referenced Debian common licenses and the separately linked static runtime libraries. NVIDIA headers are MIT; proprietary GPU drivers are not bundled. The 0.5.0 AppImage reuses **only the ELF loader prefix** from the verified 0.4.2 AppImage. Its exact SHA-256 matches the original locally built loader in the lock, not an upstream-signed executable. See `runtime-provenance.txt` inside the image, `RUNTIME.txt` alongside it and [the provenance checks](CANDIDATE.md#appimage-runtime-provenance).
 
 ## Repeatable build recipe
 

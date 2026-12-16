@@ -6,7 +6,7 @@
 
 # metuxa
 
-[![Release: v0.4.2](https://img.shields.io/badge/Release-v0.4.2-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-584096?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2F65A8?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
+[![Release: v0.5.0](https://img.shields.io/badge/Release-v0.5.0-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-584096?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2F65A8?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
 
 **Put your Linux desktop inside a Quest.** Start sharing from the GTK app, pair the headset, then open the stream as a resizable Horizon Home window.
 
@@ -18,26 +18,26 @@
   </picture>
 </p>
 
-[**Linux AppImage**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) · [**Quest APK**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) · [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2)
+[**Linux AppImage**](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) · [**Quest APK**](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) · [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0)
 
 metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the original history and MIT attribution are preserved.
 
-[Installation](#install) · [What's new](#preview) · [Build from source](docs/BUILD.md)
+[Installation](#install) · [What's new](#whats-new) · [Build from source](docs/BUILD.md)
 
-**Download 0.4.2 for both devices.** The [0.5.0 source preview](docs/CANDIDATE.md) below is not a signed upgrade. The APK in Actions is unsigned.
+Use 0.5.0 on both devices. [SHA-256 checksums](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [Release source 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
 
-<a name="preview"></a>
+<a name="whats-new"></a>
 
-## What's new in 0.5.0 · preview
+## What's new in 0.5.0
 
-Pair once and reconnect by device, even when the PC changes address. Choose your path before sharing. USB and VPN require **Connection → Remember headsets**. On LAN, it’s optional. The desktop and headset must both run the preview to try these controls.
+Pair once and reconnect by device, even when the PC changes address. Choose your path before sharing. USB and VPN require **Connection → Remember headsets**. On LAN, it’s optional. Use 0.5.0 on both devices.
 
 <p align="center">
   <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" alt="USB cable selected with Remember headsets on" width="48%"></a>
   <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" alt="Remembered headset and Forget on a private VPN" width="48%"></a>
 </p>
 
-Linux desktop preview, 0.5.0. These are real GTK windows with sample device IDs and a test address. Select a screenshot for the full view.
+Linux 0.5.0, with example device IDs and addresses. Select a screenshot for the full view.
 
 | Where you are | On Linux: **Connection** | On Quest |
 | --- | --- | --- |
@@ -72,32 +72,30 @@ USB needs a headset that offers CDC-NCM and an active Linux NCM interface. A cha
 
 <a name="install"></a>
 
-## Install 0.4.2
+## Install 0.5.0
 
-Download the [Linux AppImage](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) and [Quest APK](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) from the [same release](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2). Check their SHA-256 digests against the release before running either file.
+Download the [Linux AppImage](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) and [Quest APK](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) from the [same release](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0). Check their SHA-256 digests against the release before running either file.
 
 **Linux.** Use x86-64 Linux with glibc 2.39 or newer, Wayland, PipeWire and a compatible capture portal. Ubuntu 24.04 qualifies; 22.04 doesn't. [What if FUSE is missing?](docs/APPIMAGE.md)
 
 ```sh
-chmod +x metuxa-0.4.2-x86_64.AppImage
-./metuxa-0.4.2-x86_64.AppImage
+chmod +x metuxa-0.5.0-x86_64.AppImage
+./metuxa-0.5.0-x86_64.AppImage
 ```
 
-**Quest.** Use the ARM64 APK on a compatible headset running Android API 32 or newer. The manifest lists Quest 3 and Quest Pro. For a first install with a single authorized development headset connected, run `adb install metuxa-0.4.2-arm64-v8a.apk`. Open **metuxa 🐧** from the headset's app library. ADB is for installation, not desktop streaming.
+**Quest.** Use the ARM64 APK on a compatible headset running Android API 32 or newer. The manifest lists Quest 3 and Quest Pro. For a first install with a single authorized development headset connected, run `adb install metuxa-0.5.0-arm64-v8a.apk`. Open **metuxa 🐧** from the headset's app library. ADB is for installation, not desktop streaming.
 
-**Upgrading?** If you still have `dev.metuxa.quest`, install 0.4.2 alongside it. The package changed to `io.github.romantrnt.metuxa`; previous settings don't transfer. Already on 0.4.2? Keep it installed and wait for a signed update. Don't uninstall it to try a debug build. [Update policy](docs/UPDATES.md)
+**Upgrading?** From official 0.4.2, open the app's **Updates** settings or use `adb install -r metuxa-0.5.0-arm64-v8a.apk` on one authorized headset. Don't uninstall to force an update. The old `dev.metuxa.quest` package can stay installed alongside 0.5.0; settings do not migrate across package IDs. [Updating and rollback](docs/UPDATES.md)
 
-### Pair and share on 0.4.2
+### Pair and share
 
-Keep both devices on the same trusted LAN.
+1. Choose a route in **Connection**. Start with one screen and **Balanced**. Enable **Allow remote control** only if you want it.
+2. Click **Start server**, then pick a display or window in the system dialog. No sharing starts if you cancel.
+3. In **Local network** mode on Quest use **Find nearby PCs** or enter the PC address and port (usually **7878**). Use the matching **USB cable** or **Internet · private VPN** path for those routes.
+4. On the PC open **Pair headset → Pair a headset**. Compare all ten digits before approving on both devices. Turn on **Remember headsets** before sharing if you want to connect again without a new code; USB and VPN require it. Older clients may use **Manual pairing (older clients)**.
+5. **Disconnect all** closes the headset sessions. **Stop server** ends sharing. **Forget → Disconnect and forget** revokes a remembered headset.
 
-1. Open **metuxa** on Linux. Start with one screen and the **Balanced** quality profile. Choose system sound and enable **Allow remote control** before starting if you want it.
-2. Click **Start server** and choose what to share in the desktop permission dialog. Input works only if the desktop grants it. Cancelling the dialog cancels that attempt.
-3. Open the matching metuxa APK on Quest. Select your PC through discovery or enter its address and base port, normally **7878**.
-4. On the PC, open **Pair headset** and press **Pair a headset**. Connect from Quest. Compare all ten digits and confirm on both screens only if they match. Reject unexpected requests. The pairing window closes after one attempt or one minute. Older clients can use **Manual pairing** with the full fingerprint and secret.
-5. Adjust the panel's input switches as needed. **Disconnect all** closes the headset sessions; **Stop server** ends sharing. Restarting the server creates a fresh identity, so pair again after a restart.
-
-Keep the pairing code private. Anyone with that run's pairing details may connect while the server is running. Do not expose metuxa to the public internet or configure router port forwarding.
+Do not share pairing codes or forward Metuxa's ports to the internet.
 
 Default network ports: discovery **UDP 7877**, TLS control **TCP 7878-7880** for panels 1-3, and negotiated UDP ports for encrypted media. Protocol 5 is intentionally incompatible with legacy MetaShare clients.
 
@@ -118,7 +116,7 @@ Default network ports: discovery **UDP 7877**, TLS control **TCP 7878-7880** for
   <img src="docs/assets/quest-launcher.png" alt="metuxa Android launcher with neutral dark-gray pairing and remote-input controls" width="900">
 </p>
 
-This is the earlier Quest interface, not a capture from the 0.5.0 preview.
+Quest launcher in 0.4.2. The Linux screenshots above show 0.5.0.
 
 </details>
 

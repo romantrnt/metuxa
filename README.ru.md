@@ -10,9 +10,9 @@
 
 <img src="docs/assets/showcase/cover.webp" width="1280" alt="Metuxa: интерфейсы Linux и Meta Quest">
 
-[![Release: v0.4.2](https://img.shields.io/badge/Release-v0.4.2-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-4F627B?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2664DB?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
+[![Release: v0.5.0](https://img.shields.io/badge/Release-v0.5.0-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-4F627B?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2664DB?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
 
-[Скачать 0.4.2](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2) · [Безопасность](docs/SECURITY.md) · [Участие](CONTRIBUTING.md)
+[Скачать 0.5.0](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) · [Безопасность](docs/SECURITY.md) · [Участие](CONTRIBUTING.md)
 
 </div>
 
@@ -20,22 +20,22 @@ metuxa переносит рабочий стол Linux в обычные окн
 
 Это независимое продолжение [MetaShare](https://github.com/makemake-kbo/metashare) с сохранённой историей и исходной атрибуцией MIT.
 
-[Установка](#install) · [Что нового](#preview) · [Сборка из исходников](docs/BUILD.md)
+[Установка](#install) · [Что нового](#whats-new) · [Сборка из исходников](docs/BUILD.md)
 
-**Для установки скачайте 0.4.2 на оба устройства.** Ниже описаны изменения в [исходниках 0.5.0](docs/CANDIDATE.md). Это ещё не релиз. APK из Actions не подписан и не подходит для обновления.
+Ставьте 0.5.0 на оба устройства. [Контрольные суммы SHA-256](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [Исходники релиза 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
 
-<a name="preview"></a>
+<a name="whats-new"></a>
 
-## Что нового в 0.5.0 · предварительная версия
+## Что нового в 0.5.0
 
-После первой сверки кода шлем и ПК узнают друг друга, даже если адрес изменился. Для новых режимов нужна предварительная версия на обоих устройствах. До начала трансляции выберите способ подключения. Для USB и VPN включите **Connection → Remember headsets**. В локальной сети это необязательно.
+После первой сверки кода шлем и ПК узнают друг друга, даже если адрес изменился. До начала трансляции выберите способ подключения. Для USB и VPN включите **Connection → Remember headsets**. В локальной сети это необязательно.
 
 <p align="center">
   <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" alt="Выбрано USB-подключение, запоминание шлема включено" width="48%"></a>
   <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" alt="Запомненный шлем и кнопка Forget в режиме частного VPN" width="48%"></a>
 </p>
 
-Предварительная версия 0.5.0 для Linux. Окна GTK сняты с тестовыми идентификаторами и адресом. Нажмите на снимок, чтобы открыть его целиком.
+Metuxa 0.5.0 для Linux. На снимках тестовые названия устройств и адреса. Нажмите на снимок, чтобы открыть его целиком.
 
 | Где вы | На ПК в разделе **Connection** | На Quest |
 | --- | --- | --- |
@@ -70,32 +70,30 @@ metuxa переносит рабочий стол Linux в обычные окн
 
 <a name="install"></a>
 
-## Установка 0.4.2
+## Установка 0.5.0
 
-Скачайте [AppImage для Linux](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) и [APK для Quest](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) из [одного релиза](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2). Перед запуском сверьте SHA-256 обоих файлов с контрольными суммами релиза.
+Скачайте [AppImage для Linux](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) и [APK для Quest](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) из [одного релиза](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0). Перед запуском сверьте SHA-256 обоих файлов с контрольными суммами релиза.
 
 **Linux.** Нужны x86-64, glibc 2.39 или новее, Wayland, PipeWire и совместимый портал захвата. Ubuntu 24.04 подходит, 22.04 нет. [Что делать без FUSE](docs/APPIMAGE.md)
 
 ```sh
-chmod +x metuxa-0.4.2-x86_64.AppImage
-./metuxa-0.4.2-x86_64.AppImage
+chmod +x metuxa-0.5.0-x86_64.AppImage
+./metuxa-0.5.0-x86_64.AppImage
 ```
 
-**Quest.** APK рассчитан на ARM64 и Android API 32 или новее. В манифесте указаны Quest 3 и Quest Pro. Если к ПК подключён один шлем с разрешённой отладкой, для первой установки выполните `adb install metuxa-0.4.2-arm64-v8a.apk`. В библиотеке шлема откройте **metuxa 🐧**. ADB здесь нужен только для установки.
+**Quest.** APK рассчитан на ARM64 и Android API 32 или новее. В манифесте указаны Quest 3 и Quest Pro. Если к ПК подключён один шлем с разрешённой отладкой, для первой установки выполните `adb install metuxa-0.5.0-arm64-v8a.apk`. В библиотеке шлема откройте **metuxa 🐧**. ADB здесь нужен только для установки.
 
-**Обновляетесь?** Если у вас остался `dev.metuxa.quest`, установите 0.4.2 рядом с ним. Новый пакет называется `io.github.romantrnt.metuxa`. Старые настройки в него не переносятся. Если у вас уже 0.4.2, дождитесь подписанного обновления. Не удаляйте приложение ради отладочной сборки. [Правила обновления](docs/UPDATES.md)
+**Обновляетесь?** С официальной 0.4.2 обновляйтесь через **Updates** в приложении или командой `adb install -r metuxa-0.5.0-arm64-v8a.apk` на одном авторизованном шлеме. Не удаляйте приложение, чтобы обойти ошибку подписи. Старый пакет `dev.metuxa.quest` может остаться рядом; настройки между пакетами не переносятся. [Обновление и откат](docs/UPDATES.md)
 
-### Первое подключение в 0.4.2
+### Как начать трансляцию
 
-Подключите оба устройства к одной доверенной локальной сети.
+1. В разделе **Connection** выберите способ подключения. Начните с одного экрана и **Balanced**. Включайте **Allow remote control** только при необходимости.
+2. Нажмите **Start server** и выберите экран или окно в системном диалоге. Если отменить выбор, трансляция не начнётся.
+3. Для **Local network** на Quest нажмите **Find nearby PCs** или введите адрес и порт ПК (обычно **7878**). Для USB или VPN используйте соответствующий пункт **USB cable** или **Internet · private VPN**.
+4. На ПК откройте **Pair headset → Pair a headset**. Сверьте все десять цифр и только потом подтвердите на обоих устройствах. Включите **Remember headsets** до запуска, чтобы в следующий раз обойтись без нового кода. Для USB и VPN это необходимо. Для старых клиентов есть **Manual pairing (older clients)**.
+5. **Disconnect all** завершает сеансы шлема, **Stop server** останавливает трансляцию. **Forget → Disconnect and forget** отзывает доступ сохранённого шлема.
 
-1. Откройте **metuxa** на Linux. Начните с одного экрана и профиля **Balanced**. Выберите системный звук и, если нужно управление, включите **Allow remote control** до запуска.
-2. Нажмите **Start server** и выберите источник в системном диалоге разрешений. Ввод работает только при разрешении рабочего стола. Отмена диалога отменяет эту попытку запуска.
-3. Откройте соответствующий APK metuxa на Quest. Выберите ПК через поиск или введите его адрес и базовый порт, обычно **7878**.
-4. На ПК откройте **Pair headset** и нажмите **Pair a headset**. Подключитесь с Quest, сверьте все десять цифр и подтвердите совпадение на обоих устройствах. Отклоняйте неожиданные запросы. Окно сопряжения закрывается после одной попытки или через минуту. Для старого клиента осталось **Manual pairing** с полным отпечатком и секретом.
-5. Настройте переключатели ввода в панели. **Disconnect all** завершает сеансы на шлеме, **Stop server** останавливает трансляцию. После перезапуска сервера выполните сопряжение заново.
-
-Не публикуйте код сопряжения. Пока сервер работает, подключиться может любой, кому известны данные сопряжения этого запуска. Не открывайте metuxa в интернет и не настраивайте проброс портов на роутере.
+Не пересылайте коды сопряжения и не открывайте порты Metuxa в интернет.
 
 Порты по умолчанию: обнаружение **UDP 7877**, управление по TLS **TCP 7878-7880** для панелей 1-3 и согласуемые UDP-порты для зашифрованного медиапотока. Протокол 5 намеренно несовместим со старыми клиентами MetaShare.
 
@@ -117,7 +115,7 @@ chmod +x metuxa-0.4.2-x86_64.AppImage
   <img src="docs/assets/quest-launcher.png" alt="Лаунчер metuxa: нейтральная тёмно-серая тема, подключение и управление вводом" width="900">
 </p>
 
-Здесь показан предыдущий лаунчер Quest, не предварительная версия 0.5.0.
+Лаунчер Quest в 0.4.2. На снимках Linux выше показана 0.5.0.
 
 </details>
 

@@ -1,4 +1,7 @@
-# Metuxa 0.5.0 candidate (not a release)
+# Metuxa 0.5.0: build and verify a candidate
+
+This page describes unsigned engineering outputs. For installation use the
+[official release](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) built from [64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9).
 
 Both platforms must point to the same full 40-character source commit. The output
 of these jobs is unsigned engineering material. Never attach an unsigned APK to a

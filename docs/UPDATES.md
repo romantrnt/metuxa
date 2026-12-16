@@ -44,7 +44,7 @@ matching the project's GitHub owner. Earlier metuxa releases used
 `dev.metuxa.quest`. The Java source namespace remains `com.metashare.client`;
 that namespace does not determine Android's installed-app identity.
 
-Install the official 0.4.2 APK manually as a new app. Android gives it separate
+Install the current official APK with the new package ID as a separate app. Android gives it separate
 private storage and permissions. It can coexist with the old metuxa app and
 MetaShare. Installing it does not uninstall, clear or copy the old app's data.
 Saved PCs, input settings, installer permission and update history start fresh.
@@ -58,7 +58,7 @@ the pinned release signer. Future updates within that ID keep its settings.
 No cross-package trust exception or automatic data migration is introduced.
 
 Older updaters still read the shared latest-release manifest. They may announce
-or download 0.4.2, but reject its different package ID before installation.
+or download the release, but reject its different package ID before installation.
 Their package check cannot be changed remotely; use the manual APK installation
 for this transition. The Linux updater is unaffected by the Android ID change.
 Published releases retain their original package identities.
