@@ -119,6 +119,23 @@ public final class FeedbackReplay {
         ByteBuffer totals = report(storm, 80*MS);
         check(totals.getInt(36) == end+302 && totals.getInt(48) == 25_900);
         check(report(new VideoFeedback(), 100*MS).getInt(36) == 0);
+        VideoReorder<Integer> queue = new VideoReorder<>();
+        queue.put(5, 50, 10*MS);
+        queue.put(4, 40, 20*MS);
+        queue.put(3, 30, 32*MS);
+        queue.put(2, 20, 39*MS);
+        queue.put(2, 2000, 39*MS); // duplicate cannot extend deadline or replace first
+        check(queue.poll(1,39*MS) == null && queue.timeoutMs(39*MS) == 1);
+        check(queue.poll(1,40*MS).getValue() == 20); // 30ms from 5, not 30ms from 2
+        for (int i=3;i<=5;i++) check(queue.poll(i,40*MS).getValue() == i*10);
+        check(queue.empty() && queue.timeoutMs(41*MS) == 10);
+        queue.put(2, 2, 80*MS);
+        queue.put(4, 4, 88*MS);
+        check(queue.poll(2,89*MS).getValue() == 2);
+        check(queue.poll(3,110*MS) == null && queue.timeoutMs(110*MS)==8);
+        check(queue.poll(3,118*MS).getValue()==4);
+        for (int i=0;i<=VideoReorder.MAX;i++) queue.put(10+i, i, 200*MS);
+        check(queue.poll(6,201*MS).getValue()==0);
         StreamTimings t = new StreamTimings();
         t.submit(8, 2*MS, 4*MS);
         t.output(8, 5*MS, 13*MS, false);

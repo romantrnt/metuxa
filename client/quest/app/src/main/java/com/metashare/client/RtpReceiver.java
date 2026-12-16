@@ -10,7 +10,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * Authenticates/decrypts Metuxa UDP envelopes before receiving RTP, demultiplexes by
@@ -43,8 +42,6 @@ public final class RtpReceiver {
     }
 
     private static final byte[] START_CODE = {0, 0, 0, 1};
-    private static final int JITTER_MAX = 512;
-    private static final long REPAIR_BUDGET_MS = VideoFeedback.REPAIR_MS;
     // Largest gap we try to repair with NACKs; anything bigger is hopeless
     // (e.g. a long stall) and cheaper to fix with a single PLI + keyframe.
     private static final int NACK_MAX_GAP = VideoFeedback.MAX_GAP;
@@ -195,7 +192,10 @@ public final class RtpReceiver {
         // Jitter buffer keyed by *extended* (unwrapped, monotonically growing)
         // sequence number, so ordering survives the 16-bit wrap and stale
         // retransmissions can be recognised and dropped.
-        TreeMap<Long, HeldVideo> jitter = new TreeMap<>();
+        VideoReorder<HeldVideo> jitter = new VideoReorder<>();
+        int timeoutMs = 10;
+        int pendingSize = -1;
+        long receivedNs = 0;
         long nextExtSeq = -1;     // next extended seq to deliver
         long highestExtSeq = -1;  // highest extended seq received so far
         long lastAutoPli = 0;     // throttle auto-PLI
@@ -204,15 +204,10 @@ public final class RtpReceiver {
 
         while (running) {
             // Expire repairs on time, including during socket timeouts.
-            while (!jitter.isEmpty()) {
-                Map.Entry<Long, HeldVideo> e = jitter.firstEntry();
+            while (!jitter.empty()) {
+                Map.Entry<Long, HeldVideo> e = jitter.poll(nextExtSeq, System.nanoTime());
+                if (e == null) break;
                 long s = e.getKey();
-                boolean due = (nextExtSeq < 0) || (s == nextExtSeq) ||
-                              (jitter.size() > JITTER_MAX) ||
-                              (SystemClock.elapsedRealtime() - e.getValue().receivedMs
-                                      >= REPAIR_BUDGET_MS);
-                if (!due) break;
-                jitter.remove(s);
 
                 if (nextExtSeq >= 0 && s != nextExtSeq) {
                     depack.onGap();
@@ -235,19 +230,37 @@ public final class RtpReceiver {
             }
 
             int n;
-            try {
-                pkt.setLength(buf.length);
-                socket.receive(pkt);
-                n = pkt.getLength();
-            } catch (SocketTimeoutException ste) {
-                maybeSendReceiverReport(highestExtSeq);
-                continue;
-            } catch (Exception e) {
-                if (!running) break;
-                Log.w(TAG, "receive error: " + e.getMessage());
-                continue;
+            if (pendingSize >= 0) {
+                n = pendingSize;
+                pendingSize = -1;
+            } else {
+                try {
+                    DatagramSocket current = socket;
+                    if (current == null) break;
+                    int desired = jitter.empty() ? 10 : jitter.timeoutMs(System.nanoTime());
+                    if (desired != timeoutMs) {
+                        current.setSoTimeout(desired);
+                        timeoutMs = desired;
+                    }
+                    pkt.setLength(buf.length);
+                    current.receive(pkt);
+                    n = pkt.getLength();
+                } catch (SocketTimeoutException ste) {
+                    maybeSendReceiverReport(highestExtSeq);
+                    continue;
+                } catch (Exception e) {
+                    if (!running) break;
+                    Log.w(TAG, "receive error: " + e.getMessage());
+                    continue;
+                }
+                receivedNs = System.nanoTime();
+                // A delayed recv wake-up cannot give an expired gap a second
+                // chance. Drain due packets first without receiving another.
+                if (jitter.expired(receivedNs)) {
+                    pendingSize = n;
+                    continue;
+                }
             }
-            long receivedNs = System.nanoTime();
             if (!pkt.getAddress().equals(remoteAddress) || pkt.getPort()!=remotePort) continue;
             byte[] data=decryptor.open(pkt.getData(),pkt.getOffset(),n);
             if(data==null || data.length<12) continue;
@@ -335,10 +348,10 @@ public final class RtpReceiver {
                     depack.feed(data, payloadOff, payloadLen, marker,
                                 ts * 1_000_000L / videoClockRate, videoSink);
                     if (depack.needsKeyframe()) requestKeyframe();
-                } else if (!jitter.containsKey(ext)) {
+                } else if (!jitter.contains(ext)) {
                     byte[] payload = new byte[payloadLen];
                     System.arraycopy(data, payloadOff, payload, 0, payloadLen);
-                    jitter.put(ext, new HeldVideo(payload, payloadLen, marker, ts));
+                    jitter.put(ext, new HeldVideo(payload, payloadLen, marker, ts), receivedNs);
                 }
 
             } else if (audioSink != null && ssrc == audioSsrc && pt == audioPt) {
@@ -355,7 +368,6 @@ public final class RtpReceiver {
         final int len;
         final boolean marker;
         final long ts;
-        final long receivedMs = SystemClock.elapsedRealtime();
         final long receivedNs = System.nanoTime();
         HeldVideo(byte[] payload, int len, boolean marker, long ts) {
             this.payload = payload;
