@@ -37,6 +37,10 @@ std::string pairing_hash(std::string_view domain, std::initializer_list<std::str
     return ok ? hex(digest.data(),digest.size()) : std::string{};
 }
 }
+std::string remembered_binding(std::string_view fingerprint,std::string_view peer_pin) {
+    if(fingerprint.size()!=64 || peer_pin.size()!=64) return {};
+    return pairing_hash("metuxa-pair2-mutual-tls",{fingerprint,peer_pin});
+}
 std::string pairing_commitment(std::string_view fingerprint, std::string_view client_nonce) {
     if(fingerprint.size()!=64 || client_nonce.size()!=64) return {};
     return pairing_hash("metuxa-pair1-client-commit", {fingerprint,client_nonce});
@@ -68,22 +72,22 @@ void PairingGate::tick_locked() {
     if(active_ && now>=active_->deadline) finish_locked("expired");
 }
 void PairingGate::tick() { std::lock_guard lock(mutex_); tick_locked(); }
-bool PairingGate::arm() {
+bool PairingGate::arm(bool remember) {
     std::lock_guard lock(mutex_); tick_locked();
     const char* reason=active_?"busy":attempts_>=10?"limit":
         (attempts_ && Clock::now()-last_attempt_<std::chrono::seconds(2))?"cooldown":nullptr;
     if(reason) { notify_(std::string("{\"type\":\"pairing_unavailable\",\"reason\":\"")+reason+"\"}"); return false; }
     window_deadline_=Clock::now()+std::chrono::seconds(60);
-    armed_=window_event(true); return armed_;
+    remember_=remember; armed_=window_event(true); return armed_;
 }
 void PairingGate::close() {
     std::lock_guard lock(mutex_);
     if(armed_) { armed_=false; window_event(false); }
     finish_locked("rejected");
 }
-std::optional<PairingGate::Ticket> PairingGate::reserve() {
+std::optional<PairingGate::Ticket> PairingGate::reserve(bool remember) {
     std::lock_guard lock(mutex_); tick_locked();
-    if(!armed_ || active_ || attempts_>=10) return {};
+    if(!armed_ || remember!=remember_ || active_ || attempts_>=10) return {};
     std::array<std::uint8_t,48> random{};
     if(RAND_bytes(random.data(),random.size())!=1) { armed_=false; window_event(false); return {}; }
     armed_=false; ++attempts_; last_attempt_=Clock::now();
@@ -100,7 +104,7 @@ bool PairingGate::present(const std::string& id,const std::string& code,const st
        !net::valid_peer_label(peer)) return false;
     auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(active_->deadline-Clock::now()).count();
     presented_=notify_("{\"type\":\"pairing_request\",\"id\":\""+id+"\",\"code\":\""+code+
-                       "\",\"peer\":\""+peer+"\",\"expires_seconds\":"+std::to_string((remaining+999)/1000)+"}");
+                       "\",\"peer\":\""+peer+"\",\"expires_seconds\":"+std::to_string((remaining+999)/1000)+(remember_?",\"remember\":true}":"}"));
     if(!presented_) finish_locked("invalid");
     return presented_;
 }
@@ -138,23 +142,40 @@ bool ServerCredentials::authenticate(std::string_view code) const {
     return same;
 }
 std::shared_ptr<ServerCredentials> ServerCredentials::create(std::string& error) {
+    return make({},error);
+}
+std::shared_ptr<ServerCredentials> ServerCredentials::remembering(std::shared_ptr<TrustedDevices> devices,std::string& error) {
+    if(!devices) { error="No trusted device store; pair again"; return {}; }
+    return make(std::move(devices),error);
+}
+std::shared_ptr<ServerCredentials> ServerCredentials::make(std::shared_ptr<TrustedDevices> devices,std::string& error) {
     auto result = std::shared_ptr<ServerCredentials>(new ServerCredentials);
+    result->devices_=devices;
     EVP_PKEY_CTX* kc = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, nullptr);
     EVP_PKEY* key = nullptr;
     X509* cert = X509_new();
     std::array<std::uint8_t,16> secret{};
-    bool ok = kc && cert && EVP_PKEY_keygen_init(kc)>0 &&
+    bool ok;
+    if(devices) {
+        ok=cert && devices->key_ && EVP_PKEY_up_ref(devices->key_)==1;
+        if(ok) key=devices->key_;
+    } else ok = kc && cert && EVP_PKEY_keygen_init(kc)>0 &&
         EVP_PKEY_CTX_set_ec_paramgen_curve_nid(kc,NID_X9_62_prime256v1)>0 &&
         EVP_PKEY_keygen(kc,&key)>0 && RAND_bytes(secret.data(),secret.size()) == 1;
     if (ok) {
         X509_set_version(cert,2);
-        ASN1_INTEGER_set(X509_get_serialNumber(cert),1);
+        std::array<std::uint8_t,16> serial{};
+        ok=RAND_bytes(serial.data(),serial.size())==1;
+        serial.front()=(serial.front()&0x7f)|0x40;
+        BIGNUM* sn=BN_bin2bn(serial.data(),serial.size(),nullptr);
+        ok=ok && sn && BN_to_ASN1_INTEGER(sn,X509_get_serialNumber(cert));
+        BN_free(sn);
         X509_gmtime_adj(X509_getm_notBefore(cert),-60);
         X509_gmtime_adj(X509_getm_notAfter(cert),86400*30);
         X509_set_pubkey(cert,key);
         X509_NAME* name=X509_get_subject_name(cert);
-        ok = X509_NAME_add_entry_by_txt(name,"CN",MBSTRING_ASC,
-                reinterpret_cast<const unsigned char*>("Metuxa ephemeral server"),-1,-1,0)==1 &&
+        ok = ok && X509_NAME_add_entry_by_txt(name,"CN",MBSTRING_ASC,
+                reinterpret_cast<const unsigned char*>(devices?"Metuxa trusted host":"Metuxa ephemeral server"),-1,-1,0)==1 &&
              X509_set_issuer_name(cert,name)==1 && X509_sign(cert,key,EVP_sha256())>0;
         result->ctx_=SSL_CTX_new(TLS_server_method());
         ok = ok && result->ctx_ && SSL_CTX_set_min_proto_version(result->ctx_,TLS1_2_VERSION)==1 &&
@@ -167,12 +188,25 @@ std::shared_ptr<ServerCredentials> ServerCredentials::create(std::string& error)
             std::array<std::uint8_t,EVP_MAX_MD_SIZE> digest{}; unsigned int size=0;
             ok = ok && X509_digest(cert,EVP_sha256(),digest.data(),&size)==1 && size==32;
             result->fingerprint_=hex(digest.data(),size);
-            result->code_=hex(secret.data(),secret.size());
+            if(!devices) result->code_=hex(secret.data(),secret.size());
+            else {
+                ok=ok && SSL_CTX_set_min_proto_version(result->ctx_,TLS1_3_VERSION)==1 &&
+                    SSL_CTX_set_num_tickets(result->ctx_,0)==1 && SSL_CTX_set_max_early_data(result->ctx_,0)==1;
+                SSL_CTX_set_verify_depth(result->ctx_,0);
+                // Possession is established by TLS CertificateVerify. Self-signed
+                // leaf certificates are permitted only in this separate mode;
+                // a successful handshake alone never grants a streaming session.
+                SSL_CTX_set_verify(result->ctx_,SSL_VERIFY_PEER|SSL_VERIFY_FAIL_IF_NO_PEER_CERT,
+                    [](int verified, X509_STORE_CTX* c)->int {
+                        if(X509_STORE_CTX_get_error_depth(c)!=0) return 0;
+                        return verified || X509_STORE_CTX_get_error(c)==X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT;
+                    });
+            }
         }
     }
     OPENSSL_cleanse(secret.data(),secret.size());
     EVP_PKEY_CTX_free(kc); EVP_PKEY_free(key); X509_free(cert);
-    if (!ok) { error="Unable to create ephemeral TLS credentials"; return {}; }
+    if (!ok) { error="Unable to create TLS credentials"; return {}; }
     return result;
 }
 void MediaCipher::clear() {

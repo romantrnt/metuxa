@@ -2,6 +2,7 @@
 // certificate pin; a per-run random token authenticates the headset. Media uses
 // independent directional AES-256-GCM keys delivered only over that TLS channel.
 #pragma once
+#include "trusted_devices.hpp"
 #include <array>
 #include <bitset>
 #include <cstdint>
@@ -22,6 +23,7 @@ bool unhex(std::string_view text, std::uint8_t* out, std::size_t size);
 // PAIR1 commitment-based numerical comparison. Byte strings have fixed sizes;
 // domains include their terminating NUL. The certificate is the TLS leaf DER
 // SHA-256, never an identity supplied by discovery or a peer application line.
+std::string remembered_binding(std::string_view fingerprint, std::string_view peer_pin);
 std::string pairing_commitment(std::string_view fingerprint, std::string_view client_nonce);
 std::string pairing_comparison(std::string_view fingerprint, std::string_view client_nonce,
                                std::string_view server_nonce, std::string_view request_id);
@@ -36,10 +38,10 @@ class PairingGate {
     enum class Decision { Waiting, Approved, Rejected, Expired, Missing };
     struct Ticket { std::string id, nonce; Clock::time_point deadline; };
     explicit PairingGate(Notify notify) : notify_(std::move(notify)) {}
-    bool arm();
+    bool arm(bool remember = false);
     void close();
     void tick();
-    std::optional<Ticket> reserve();
+    std::optional<Ticket> reserve(bool remember = false);
     bool present(const std::string& id, const std::string& code, const std::string& peer);
     bool decide(std::string_view id, bool approve);
     Decision decision(std::string_view id);
@@ -53,7 +55,7 @@ class PairingGate {
     void finish_locked(std::string_view reason);
     Notify notify_;
     std::mutex mutex_;
-    bool armed_ = false, presented_ = false;
+    bool armed_ = false, presented_ = false, remember_ = false;
     unsigned attempts_ = 0;
     Clock::time_point window_deadline_{}, last_attempt_{};
     std::optional<Ticket> active_;
@@ -64,6 +66,10 @@ class ServerCredentials {
   public:
     // Explicit server Start only. Entirely in memory; nothing saved to disk.
     static std::shared_ptr<ServerCredentials> create(std::string& error);
+    // Explicitly opt into a different, mutual-TLS-only listener. PAIR1 and AUTH
+    // remain available on the default ephemeral listener, never on this one.
+    static std::shared_ptr<ServerCredentials> remembering(std::shared_ptr<TrustedDevices> devices,std::string& error);
+    std::shared_ptr<TrustedDevices> trusted_devices() const { return devices_; }
     ~ServerCredentials();
     SSL_CTX* context() const { return ctx_; }
     const std::string& fingerprint() const { return fingerprint_; }
@@ -73,7 +79,9 @@ class ServerCredentials {
     void set_pairing_gate(std::shared_ptr<PairingGate> gate) { gate_ = std::move(gate); }
     std::shared_ptr<PairingGate> pairing_gate() const { return gate_; }
   private:
+    static std::shared_ptr<ServerCredentials> make(std::shared_ptr<TrustedDevices>,std::string&);
     ServerCredentials() = default;
+    std::shared_ptr<TrustedDevices> devices_;
     SSL_CTX* ctx_ = nullptr;
     std::string fingerprint_, code_;
     std::shared_ptr<PairingGate> gate_;

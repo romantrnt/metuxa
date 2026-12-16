@@ -2,7 +2,9 @@ FROM docker.io/library/ubuntu@sha256:78d4744ead1f5b19b04d0df558ab182a53009039007
 COPY ubuntu-build-packages.lock /tmp/ubuntu-build-packages.lock
 # Fail if an exact package is no longer in the signed repositories; never
 # silently replace the audited toolchain with newer distribution packages.
-RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources && \
+# Noble natively verifies signed archives at snapshot.ubuntu.com. Pin the
+# original release day for both binary and corresponding source packages.
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/; /^Signed-By:/a Snapshot: 20261108T000000Z' /etc/apt/sources.list.d/ubuntu.sources && \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     $(awk '{printf "%s=%s ", $1, $2}' /tmp/ubuntu-build-packages.lock)
 WORKDIR /work

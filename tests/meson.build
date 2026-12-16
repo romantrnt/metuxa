@@ -10,6 +10,7 @@ test('encoder-resize-audio',encoder_test,timeout:30)
 security_test = executable('security-test', [
   'security/security_tests.cpp',
   '../src/common/secure_transport.cpp',
+  '../src/common/trusted_devices.cpp',
   '../src/common/signaling.cpp',
   '../src/streamer/signaling_server.cpp',
   '../src/streamer/rtp_server.cpp',

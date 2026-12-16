@@ -8,7 +8,7 @@ trap 'if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || true; fi; 
 : "${JAVAC:=javac}"
 : "${JAVA:=java}"
 $CXX -std=c++20 -Wall -Wextra -Werror -pthread ${SECURITY_TEST_FLAGS:-} -I src/common -I src/streamer \
-    tests/security/security_tests.cpp src/common/secure_transport.cpp src/common/signaling.cpp src/streamer/signaling_server.cpp src/streamer/rtp_server.cpp src/streamer/rtp_packetizer.cpp \
+    tests/security/security_tests.cpp src/common/secure_transport.cpp src/common/trusted_devices.cpp src/common/signaling.cpp src/streamer/signaling_server.cpp src/streamer/rtp_server.cpp src/streamer/rtp_packetizer.cpp \
     $(pkg-config --cflags --libs openssl) -o "$work/security-tests"
 "$work/security-tests" > "$work/result"
 cat "$work/result"

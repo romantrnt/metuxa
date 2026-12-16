@@ -5,7 +5,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 : "${CXX:=g++}" "${JAVAC:=javac}" "${JAVA:=java}"
 "$CXX" -std=c++20 -Wall -Wextra -Werror -Wstrict-aliasing=2 -pthread -Isrc/common -Isrc/streamer \
-    tests/routing/route_test.cpp src/common/secure_transport.cpp src/common/signaling.cpp \
+    tests/routing/route_test.cpp src/common/secure_transport.cpp src/common/trusted_devices.cpp src/common/signaling.cpp \
     src/streamer/signaling_server.cpp src/streamer/rtp_server.cpp src/streamer/rtp_packetizer.cpp \
     $(pkg-config --cflags --libs openssl) -o "$work/route"
 src=client/quest/app/src/main/java/com/metashare/client

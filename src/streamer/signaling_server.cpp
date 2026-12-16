@@ -110,36 +110,59 @@ bool Server::pairing_peer_alive(int fd) {
     const int error=SSL_get_error(tls_,n);
     return error==SSL_ERROR_WANT_READ || error==SSL_ERROR_WANT_WRITE;
 }
-void Server::pairing_loop(int fd,const net::Endpoint& peer,std::string_view commitment,std::string& pending) {
+void Server::pairing_loop(int fd,const net::Endpoint& peer,std::string_view commitment,std::string& pending,bool remember) {
     auto gate=credentials_->pairing_gate();
     auto send_pair=[&](const std::string& value) { std::lock_guard lock(send_mu_); return write_line_locked(value+'\n'); };
     std::array<std::uint8_t,32> committed{};
     if(!gate || SSL_version(tls_)!=TLS1_3_VERSION || !pending.empty() || !security::unhex(commitment,committed.data(),committed.size())) {
         send_pair("ERROR PAIRING"); return;
     }
-    const auto ticket=gate->reserve();
+    auto devices=credentials_->trusted_devices();
+    const auto peer_pin=remember?security::TrustedDevices::verified_peer(tls_):std::string{};
+    const auto binding=remember?security::remembered_binding(credentials_->fingerprint(),peer_pin):credentials_->fingerprint();
+    if(remember!=static_cast<bool>(devices) || binding.empty()) { send_pair("ERROR PAIRING"); return; }
+    const auto ticket=gate->reserve(remember);
     if(!ticket) { send_pair("ERROR PAIRING_CLOSED"); return; }
     auto finish=[&](std::string_view reason) { gate->finish(ticket->id,reason); };
-    if(!send_pair("PAIR_CHALLENGE1 "+ticket->id+" "+ticket->nonce)) { finish("disconnected"); return; }
+    if(!send_pair((remember?"PAIR_CHALLENGE2 ":"PAIR_CHALLENGE1 ")+ticket->id+" "+ticket->nonce)) { finish("disconnected"); return; }
     std::string reveal;
     const auto left=std::chrono::duration_cast<std::chrono::milliseconds>(ticket->deadline-Clock::now()).count();
     if(left<=0 || !read_line(fd,reveal,pending,static_cast<int>(std::min<std::int64_t>(5000,left)))) {
         finish("disconnected"); return;
     }
     std::array<std::uint8_t,32> actual{};
-    const bool valid=reveal.size()==77 && reveal.compare(0,13,"PAIR_REVEAL1 ")==0 && pending.empty() &&
-        security::unhex(security::pairing_commitment(credentials_->fingerprint(),std::string_view(reveal).substr(13)),actual.data(),actual.size()) &&
+    const bool valid=reveal.size()==77 && reveal.compare(0,13,remember?"PAIR_REVEAL2 ":"PAIR_REVEAL1 ")==0 && pending.empty() &&
+        security::unhex(security::pairing_commitment(binding,std::string_view(reveal).substr(13)),actual.data(),actual.size()) &&
         CRYPTO_memcmp(actual.data(),committed.data(),actual.size())==0;
     if(!valid) { send_pair("ERROR PAIRING"); finish("invalid"); return; }
-    const auto code=security::pairing_comparison(credentials_->fingerprint(),std::string_view(reveal).substr(13),ticket->nonce,ticket->id);
+    const auto code=security::pairing_comparison(binding,std::string_view(reveal).substr(13),ticket->nonce,ticket->id);
     OPENSSL_cleanse(reveal.data(),reveal.size()); reveal.clear();
     auto address = peer.label();
     if(address.empty() || code.empty() ||
-       !send_pair("PAIR_WAIT1") || !gate->present(ticket->id,code,address)) { finish("invalid"); return; }
+       !send_pair(remember?"PAIR_WAIT2":"PAIR_WAIT1") || !gate->present(ticket->id,code,address)) { finish("invalid"); return; }
     while(running_) {
         if(!pairing_peer_alive(fd)) { finish("disconnected"); return; }
         const auto decision=gate->decision(ticket->id);
         if(decision==security::PairingGate::Decision::Approved) {
+            if(remember) {
+                if(!send_pair("PAIR_READY2")) { finish("disconnected"); return; }
+                std::string final;
+                while(running_ && gate->decision(ticket->id)==security::PairingGate::Decision::Approved) {
+                    // Keep close/reject responsive with a bounded read; preserve partial lines.
+                    const auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(ticket->deadline-Clock::now()).count();
+                    if(remaining<=0) break;
+                    pollfd p{fd,POLLIN,0};
+                    if(SSL_pending(tls_)==0 && ::poll(&p,1,50)==0) continue;
+                    if(!read_line(fd,final,pending,static_cast<int>(std::min<std::int64_t>(1000,remaining))) ||
+                       final!="PAIR_CONFIRM2" || !pending.empty()) break;
+                    gate->issue(ticket->id,[&] {
+                        return running_ && pairing_peer_alive(fd) && devices->enroll_approved(tls_,peer_pin) &&
+                            send_pair("PAIRED2");
+                    });
+                    return;
+                }
+                finish("disconnected"); return;
+            }
             // No media callback is run on this connection. Reconnect using the
             // approved certificate pin and token through the regular AUTH path.
             gate->issue(ticket->id,[&] {
@@ -178,11 +201,14 @@ void Server::client_loop(int fd,const net::Endpoint& peer,const OnConnect& on_co
     std::string line,pending;
     if (!handshake) { cleanup(); return; }
     const bool auth_line = read_line(fd,line,pending,5000);
-    if(auth_line && line.size()==70 && line.compare(0,6,"PAIR1 ")==0) {
-        pairing_loop(fd,peer,std::string_view(line).substr(6),pending);
+    auto trusted=credentials_->trusted_devices();
+    std::shared_ptr<security::TrustedDevices::Lease> lease;
+    if(auth_line && line.size()==70 && line.compare(0,6,trusted?"PAIR2 ":"PAIR1 ")==0) {
+        pairing_loop(fd,peer,std::string_view(line).substr(6),pending,static_cast<bool>(trusted));
         OPENSSL_cleanse(line.data(),line.size()); cleanup(); return;
     }
-    const bool accepted = auth_line && line.size()==37 && line.compare(0,5,"AUTH ")==0 && credentials_->authenticate(std::string_view(line).substr(5));
+    if(auth_line && trusted && line=="TRUST2" && pending.empty()) lease=trusted->authorize(tls_);
+    const bool accepted = trusted ? lease && lease->current() : auth_line && line.size()==37 && line.compare(0,5,"AUTH ")==0 && credentials_->authenticate(std::string_view(line).substr(5));
     OPENSSL_cleanse(line.data(),line.size()); line.clear();
     if (!accepted) {
         if (auth_line) { std::lock_guard lk(send_mu_); write_line_locked("ERROR AUTH\n"); }
@@ -192,7 +218,8 @@ void Server::client_loop(int fd,const net::Endpoint& peer,const OnConnect& on_co
     try {
         if(on_connect) on_connect(peer);
         auto window=Clock::now(); unsigned messages=0;
-        while(running_ && read_line(fd,line,pending,10000)) {
+        while(running_ && (!lease || lease->current()) && read_line(fd,line,pending,10000)) {
+            if(lease && !lease->current()) break;
             const auto now=Clock::now();
             if(now-window>=std::chrono::seconds(1)) { window=now; messages=0; }
             if(++messages>1000) break;

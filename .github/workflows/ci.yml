@@ -36,6 +36,7 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           sh tests/latency/run.sh
           sh tests/routing/run.sh
+          sh tests/trust/run.sh
       - name: Isolated desktop UI regression tests
         run: bash client/gtk/tests/run-isolated-ui.sh "$PWD/build/client/gtk/metuxa-ui-tests"
   android:
@@ -56,7 +57,9 @@ jobs:
         working-directory: client/quest
         run: gradle --no-daemon testCore lintRelease assembleRelease
       - name: Native Android View layouts and interactions
-        run: client/quest/tests/ui/run.sh --online
+        run: |
+          bash client/quest/tests/ui/prefetch.sh
+          METUXA_PINNED_TEST_SDK=1 client/quest/tests/ui/run.sh --online
       - name: Assemble exact-commit Android candidate
         if: github.event_name == 'push' && github.ref == 'refs/heads/release/metuxa-0.5.0-candidate'
         run: bash scripts/build-candidate.sh android "$GITHUB_SHA" "$RUNNER_TEMP/android-candidate"

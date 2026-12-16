@@ -19,6 +19,7 @@ streamer_srcs = files(
   'discovery.cpp',
   '../common/signaling.cpp',
   '../common/secure_transport.cpp',
+  '../common/trusted_devices.cpp',
 )
 
 streamer_deps = [

@@ -6,7 +6,7 @@ tests=
 trap 'if [ -n "$tests" ]; then kill "$tests" 2>/dev/null || true; wait "$tests" 2>/dev/null || true; fi; rm -rf "$work"' EXIT INT TERM
 : "${CXX:=g++}" "${JAVAC:=javac}" "${JAVA:=java}"
 $CXX -std=c++20 -Wall -Wextra -Werror -pthread ${SECURITY_TEST_FLAGS:-} -I src/common -I src/streamer \
-    tests/security/pairing_tests.cpp src/common/secure_transport.cpp src/common/signaling.cpp src/streamer/signaling_server.cpp \
+    tests/security/pairing_tests.cpp src/common/secure_transport.cpp src/common/trusted_devices.cpp src/common/signaling.cpp src/streamer/signaling_server.cpp \
     $(pkg-config --cflags --libs openssl) -o "$work/pairing-tests"
 "$work/pairing-tests" &
 tests=$!
