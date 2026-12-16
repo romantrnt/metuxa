@@ -37,13 +37,15 @@ private:
     void update_controls();
     bool poll_update();
     void reset_pairing_request();
-    Gtk::Widget& row(const std::string& title, const std::string& detail, Gtk::Widget& control);
+    Gtk::Widget& row(const std::string& title, const std::string& detail, Gtk::Widget& control,
+                     Gtk::Label* live_detail = nullptr);
     Gtk::Label& label(const std::string& text, const std::string& style = "");
     Gtk::Box& section(const std::string& title);
     void load_widgets();
     metuxa::control::Settings read_widgets() const;
     void settings_changed();
     void update_source();
+    void update_connection();
     void apply_profile();
     void start_server();
     void stop_server();
@@ -81,6 +83,7 @@ private:
     bool pairing_open_ = false, request_new_identity_ = false;
     Gtk::Switch remember_;
     Gtk::DropDown transport_;
+    Gtk::Label route_detail_, pair_route_;
     Gtk::Box trusted_box_{Gtk::Orientation::VERTICAL, 8};
     Gtk::Expander* legacy_pairing_ = nullptr;
     std::string pairing_id_;

@@ -28,7 +28,14 @@ metuxa 将 Linux 桌面带入 Horizon Home 中可调整大小的普通窗口。P
 
 ## 0.5.0 预览版新功能
 
-首次核对配对码后，头显和电脑会记住对方。电脑的地址变了也可以验证身份。要试用下列功能，请在两端使用对应的预览版，并在开始共享之前选择连接方式。USB 和 VPN 模式必须启用 **Advanced settings → Remember headsets**，局域网模式可选。
+首次核对配对码后，头显和电脑会记住对方。电脑的地址变了也可以验证身份。要试用下列功能，请在两端使用对应的预览版，并在开始共享之前选择连接方式。USB 和 VPN 模式必须启用 **Connection → Remember headsets**，局域网模式可选。
+
+<p align="center">
+  <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" alt="已选择 USB 连接并启用记住头显" width="48%"></a>
+  <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" alt="专用 VPN 下已记住的头显和 Forget 按钮" width="48%"></a>
+</p>
+
+Linux 版 0.5.0 预览。截图来自实际 GTK 窗口，设备标识和地址为测试数据。点击可查看原图。
 
 | 使用场景 | Linux 端的 **Connection** | Quest 端 |
 | --- | --- | --- |
@@ -41,7 +48,7 @@ USB 需要头显支持 CDC-NCM，且 Linux 上有可用的 NCM 接口。能充�
 <details>
 <summary><strong>记住设备、重新连接和撤销访问</strong></summary>
 
-1. 在 Linux 端启用 **Advanced settings → Remember headsets**。点击 **Start server**，允许共享，再打开 **Pair headset → Pair a headset**。
+1. 在 Linux 端启用 **Connection → Remember headsets**。点击 **Start server**，允许共享，再打开 **Pair headset → Pair a headset**。
 2. 在 Quest 上选择电脑。使用局域网时先打开 **Remembered PCs**。点击 **Remember this PC**，核对两端的**全部十位数字**，仅在完全一致时分别确认。
 3. 下次开始共享后，在相应连接方式下选择已记住的电脑，无需重新核对配对码。如果局域网地址变了，使用 **Try current address**。**Saved PCs** 中的旧连接配置不能代替身份验证。远程控制仍需另行授权。
 4. 要撤销某台头显的访问权，请在电脑上选择 **Forget → Disconnect and forget**。在 Quest 上点击 **Forget** 只会删除本地密钥。密钥丢失后请重新配对。[配对原理](docs/TRUST.md)
@@ -51,6 +58,15 @@ USB 需要头显支持 CDC-NCM，且 Linux 上有可用的 NCM 接口。能充�
 **延迟。** 接收端区分乱序与丢包，发现缺包时立即请求重传。后续缺包不会让之前的缺包多等 30 毫秒。可以[分别测量各阶段](docs/LATENCY.md)，也可以同时拍摄显示器和头显镜片。暂无头显实测延迟数据。
 
 **PC VR。** 停止桌面共享后，在 Linux 菜单中打开 [PC VR companions](docs/PCVR.md)，确认后可以启动已安装的 ALVR 或 WiVRn 控制面板。配对和 VR 串流由相应应用负责。Metuxa 的桌面面板仍是二维窗口，不内置 SteamVR 驱动或 OpenXR 运行时。
+
+<details>
+<summary><strong>Linux 上的 PC VR companions</strong></summary>
+
+<p align="center">
+  <a href="docs/assets/pc-vr-companions.png"><img src="docs/assets/pc-vr-companions.png" alt="WiVRn 和 ALVR 设置链接，未安装时启动按钮不可用" width="572"></a>
+</p>
+
+</details>
 
 <a name="install"></a>
 
@@ -95,24 +111,13 @@ chmod +x metuxa-0.4.2-x86_64.AppImage
 - **本地直连。** PC 与头显通过你的网络直接传输，无需云端中继或账户服务。
 
 <details>
-<summary><strong>桌面控制面板</strong></summary>
-
-<p align="center">
-  <img src="docs/assets/control-panel.png" alt="处于停止状态的 metuxa GTK 控制面板，包含采集、音频、输入和画质设置" width="650">
-</p>
-
-共享已停止时的 Linux 控制面板。
-
-</details>
-
-<details>
-<summary><strong>Quest 启动器</strong></summary>
+<summary><strong>旧版 Quest 启动器</strong></summary>
 
 <p align="center">
   <img src="docs/assets/quest-launcher.png" alt="metuxa Android 启动器：中性深灰色配对和远程输入控件" width="900">
 </p>
 
-使用原生 Android View 渲染的 Quest 启动器。
+此处展示的是旧版 Quest 启动器，并非 0.5.0 预览版。
 
 </details>
 

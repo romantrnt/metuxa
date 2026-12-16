@@ -87,12 +87,24 @@ Gtk::Box& MainWindow::section(const std::string& title) {
     auto* box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 8);
     box->append(label(title, "section-title")); return *box;
 }
-Gtk::Widget& MainWindow::row(const std::string& title, const std::string& detail, Gtk::Widget& control) {
+Gtk::Widget& MainWindow::row(const std::string& title, const std::string& detail, Gtk::Widget& control,
+                             Gtk::Label* live_detail) {
     auto* box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 18);
     box->add_css_class("setting-row");
     auto* text = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 4);
-    text->set_hexpand(true); text->append(label(title));
-    if (!detail.empty()) text->append(label(detail, "setting-detail"));
+    auto& caption = label(title);
+    text->set_hexpand(true); text->append(caption);
+    if (live_detail) {
+        live_detail->set_xalign(0); live_detail->set_wrap(true);
+        live_detail->add_css_class("setting-detail"); text->append(*live_detail);
+    } else if (!detail.empty()) text->append(label(detail, "setting-detail"));
+    if (title.starts_with('_')) {
+        caption.set_use_underline(true);
+        caption.set_mnemonic_widget(control);
+        gtk_accessible_update_relation(GTK_ACCESSIBLE(control.gobj()),
+            GTK_ACCESSIBLE_RELATION_LABELLED_BY, caption.gobj(), nullptr,
+            GTK_ACCESSIBLE_RELATION_DESCRIBED_BY, text->get_last_child()->gobj(), nullptr, -1);
+    }
     control.set_valign(Gtk::Align::CENTER); control.set_halign(Gtk::Align::END);
     box->append(*text); box->append(control); return *box;
 }
@@ -149,6 +161,18 @@ void MainWindow::build_ui() {
     stack_.set_vexpand(true); stack_.set_transition_type(Gtk::StackTransitionType::NONE);
     auto* scroll = Gtk::make_managed<Gtk::ScrolledWindow>(); scroll->set_policy(Gtk::PolicyType::NEVER, Gtk::PolicyType::AUTOMATIC);
     settings_box_.set_margin_end(4); scroll->set_child(settings_box_); stack_.add(*scroll, "stream", "Stream");
+    auto& connection = section("Connection");
+    auto* routes = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 0); routes->add_css_class("setting-group");
+    transport_.set_model(Gtk::StringList::create({"Local network", "USB cable", "Internet · private VPN"}));
+    routes->append(row("_Connect via", "", transport_, &route_detail_));
+    routes->append(row("_Remember headsets", "Pair once. Required for USB and VPN. Remote control stays separate.", remember_));
+    connection.append(*routes); settings_box_.append(connection);
+    remember_.property_active().signal_changed().connect([this] {
+        if (loading_ || server_.running()) return;
+        const auto directory = std::string(g_get_user_config_dir()) + "/metuxa/trust-v2";
+        request_new_identity_ = remember_.get_active() && !g_file_test(directory.c_str(), G_FILE_TEST_EXISTS);
+        settings_changed();
+    });
     auto& capture = section("What to share");
     auto* capture_group = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 0); capture_group->add_css_class("setting-group");
     source_.set_model(Gtk::StringList::create({"Screen + virtual screens", "One application window", "GNOME virtual desktop", "Test pattern (no capture)"}));
@@ -169,8 +193,6 @@ void MainWindow::build_ui() {
     profile_.set_model(Gtk::StringList::create({"Balanced · 72 fps / 8 Mbps", "Sharper · 72 fps / 16 Mbps", "Smoother · 90 fps / 12 Mbps", "Custom"}));
     quality_group->append(row("Quality profile", "Bitrate is a ceiling and adapts to network conditions.", profile_));
     quality.append(*quality_group); settings_box_.append(quality);
-    transport_.set_model(Gtk::StringList::create({"Local network", "USB cable", "Internet · private VPN"}));
-    settings_box_.append(row("Connection", "For USB, open USB cable on Quest first. Internet requires a private VPN on both devices. Both use Remember headsets.", transport_));
     auto* advanced = Gtk::make_managed<Gtk::Expander>("Advanced settings");
     auto* advanced_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 0); advanced_box->add_css_class("setting-group");
     codec_.set_model(Gtk::StringList::create({"HEVC (recommended)", "H.264"})); advanced_box->append(row("Codec preference", "Software fallback may use H.264.", codec_));
@@ -182,13 +204,6 @@ void MainWindow::build_ui() {
     advanced_box->append(row("Virtual-screen size", "Physical screens and windows keep their captured size.", *dimensions));
     advanced_box->append(row("Prefer hardware encoding", "Try supported GPU encoders before CPU fallback.", hardware_));
     spin(port_, 1024, 65530, 1); advanced_box->append(row("Base connection port", "Each additional screen uses the next port.", port_));
-    advanced_box->append(row("Remember headsets", "Compare codes once for each headset. Only paired devices can reconnect while you share. Input still needs permission.", remember_));
-    remember_.property_active().signal_changed().connect([this] {
-        if (loading_ || server_.running()) return;
-        const auto directory = std::string(g_get_user_config_dir()) + "/metuxa/trust-v2";
-        request_new_identity_ = remember_.get_active() && !g_file_test(directory.c_str(), G_FILE_TEST_EXISTS);
-        settings_changed();
-    });
     advanced_box->append(row("Local discovery", "Advertise metuxa on this network; pairing is still required.", discovery_));
     advanced->set_child(*advanced_box); settings_box_.append(*advanced);
     auto* reset = Gtk::make_managed<Gtk::Button>("Restore safe defaults"); reset->set_halign(Gtk::Align::START); reset->add_css_class("flat");
@@ -198,7 +213,7 @@ void MainWindow::build_ui() {
     auto* pairing = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 20); pairing->set_margin_end(4);
     pairing->append(label("Pair your headset", "session-title"));
     trusted_box_.set_visible(false); pairing->append(trusted_box_);
-    pairing->append(label("Choose this computer in metuxa on your Quest. Open pairing below, then compare the codes on both screens."));
+    pair_route_.set_xalign(0); pair_route_.set_wrap(true); pairing->append(pair_route_);
     pair_open_button_.set_halign(Gtk::Align::START); pairing->append(pair_open_button_);
     pair_status_.set_xalign(0); pair_status_.set_wrap(true); pairing->append(pair_status_);
     pair_open_button_.signal_clicked().connect([this] {
@@ -236,7 +251,7 @@ void MainWindow::build_ui() {
     pairing_hint_.set_xalign(0); pairing_hint_.set_wrap(true); pairing_hint_.add_css_class("permission-note"); manual_box->append(pairing_hint_);
     manual_box->append(label("Compare the entire fingerprint before entering the private code. Both change when the server restarts.", "setting-detail"));
     manual->set_child(*manual_box); pairing->append(*manual);
-    pairing->append(label("Use your local network. Do not forward metuxa ports to the internet.", "setting-detail"));
+    pairing->append(label("Do not forward metuxa ports to the public internet.", "setting-detail"));
     pairing_scroll->set_child(*pairing); stack_.add(*pairing_scroll, "pair", "Pair headset");
     copy_code_.signal_clicked().connect([this] { copy_text(code_, "Pairing code copied. Share it only with your headset."); });
     copy_pin_.signal_clicked().connect([this] { copy_text(pin_, "Fingerprint copied."); });
@@ -271,7 +286,7 @@ void MainWindow::load_widgets() {
     audio_.set_active(settings_.audio); input_.set_active(settings_.remote_input);
     hardware_.set_active(settings_.hardware); discovery_.set_active(settings_.discovery); remember_.set_active(settings_.remember);
     unsigned profile = settings_.fps == 72 && settings_.bitrate == 8000 ? 0 : settings_.fps == 72 && settings_.bitrate == 16000 ? 1 : settings_.fps == 90 && settings_.bitrate == 12000 ? 2 : 3;
-    profile_.set_selected(profile); loading_ = false; update_source(); update_stream_summary();
+    profile_.set_selected(profile); loading_ = false; update_source(); update_connection(); update_stream_summary();
 }
 Settings MainWindow::read_widgets() const {
     Settings s;
@@ -295,7 +310,29 @@ void MainWindow::settings_changed() {
         std::string error; if (!save_settings(settings_path(), settings_, error)) { notice_.set_text(error); notice_.set_visible(true); }
         return false;
     }, 500);
-    update_stream_summary();
+    update_connection(); update_stream_summary();
+}
+void MainWindow::update_connection() {
+    // One source of guidance for setup and pairing. Changing route must not
+    // enable trust, remote input or a fallback interface on the user's behalf.
+    const auto& route = settings_.transport;
+    if (route == "lan") {
+        route_detail_.set_text("Connect this computer and Quest to the same network.");
+        pair_route_.set_text(settings_.remember ?
+            "On Quest, choose this computer on your local network. Open Remembered PCs and compare all ten digits on both screens the first time." :
+            "On Quest, choose this computer on your local network. Open pairing below, then compare all ten digits on both screens.");
+    } else if (route == "usb") {
+        route_detail_.set_text("Use a data cable. Open USB cable on Quest before starting.");
+        pair_route_.set_text("Open USB cable on Quest and approve USB networking. Choose this PC there. For a new headset, compare all ten digits on both screens.");
+    } else if (route == "tunnel") {
+        route_detail_.set_text("Connect both devices to your own private VPN first.");
+        pair_route_.set_text("On Quest, select Internet · private VPN and enter this PC’s VPN address. For a new headset, compare all ten digits on both screens.");
+    } else {
+        route_detail_.set_text("Choose a connection before starting.");
+        pair_route_.set_text("On the Stream tab, select a connection first.");
+    }
+    if (legacy_pairing_) legacy_pairing_->set_visible(route == "lan" && !settings_.remember);
+    discovery_.set_sensitive(route == "lan" || route == "usb");
 }
 void MainWindow::update_source() {
     unsigned i = source_.get_selected();
@@ -331,6 +368,10 @@ void MainWindow::start_server() {
         set_status("Choose a connection", "The saved network path is unavailable. Select the intended connection explicitly.", "error");
         return;
     }
+    if (settings_.transport != "lan" && !settings_.remember) {
+        set_status("Pairing required", "In Connection, turn on Remember headsets for USB or VPN.", "error");
+        return;
+    }
     auto executable = resolve_server();
     if (executable.empty()) {
         set_status("Server not found", "Keep metuxa-server beside this app, or add it to your PATH.", "error");
@@ -344,13 +385,8 @@ void MainWindow::start_server() {
     set_status("Starting server…", "Waiting for the server to start.", "busy");
     record_event("Starting");
     auto arguments = settings_.arguments(executable);
-    if (settings_.transport != "lan") {
-        if (!settings_.remember) {
-            set_status("Pairing required", "Enable Remember headsets in Advanced settings to use USB or Internet.", "error");
-            return;
-        }
+    if (settings_.transport != "lan")
         arguments.insert(arguments.end(), {settings_.transport == "usb" ? "--usb-interface" : "--tunnel-interface", "auto"});
-    }
     if (settings_.remember) {
         const bool initialize = request_new_identity_ && !g_file_test(directory.c_str(), G_FILE_TEST_EXISTS);
         arguments.push_back(initialize ? "--create-device-store" : "--remember-devices");
@@ -567,7 +603,7 @@ void MainWindow::update_stream_summary() {
 void MainWindow::clear_security() {
     trusted_box_.set_visible(false);
     while (auto* widget = trusted_box_.get_first_child()) trusted_box_.remove(*widget);
-    if (legacy_pairing_) legacy_pairing_->set_visible(!settings_.remember);
+    if (legacy_pairing_) legacy_pairing_->set_visible(settings_.transport == "lan" && !settings_.remember);
     reset_pairing_request(); pairing_open_ = false;
     pair_open_button_.set_label("Pair a headset"); pair_open_button_.set_sensitive(false);
     pair_status_.set_text("Start the server before pairing.");

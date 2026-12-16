@@ -15,10 +15,16 @@ std::string self_path() {
     check(n > 0, "read test binary path"); return {data.data(), static_cast<std::size_t>(n)};
 }
 void send(const std::string& line) { auto text = line + '\n'; write(3, text.data(), text.size()); }
-int mock_server() {
+int mock_server(bool remembered) {
+    if (remembered) mock_input = 0; // This fixture is view-only.
     signal(SIGUSR1, [](int) { mock_input = 0; }); signal(SIGUSR2, [](int) { mock_input = 1; });
     send(R"({"state":"starting"})");
-    send("{\"type\":\"security\",\"fingerprint\":\"" + std::string(64, 'a') + "\",\"pairing_code\":\"" + std::string(32, 'b') + "\"}");
+    if (remembered) {
+        // RFC 5737 documentation endpoint and dummy, non-key IDs only.
+        send(R"({"type":"trusted_security","fingerprint":"af32c8d1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","endpoint":"192.0.2.10"})");
+        send(R"({"type":"trusted_begin","clients":1})");
+        send(R"({"type":"trusted_peer","id":"8dfe3210bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"})");
+    } else send("{\"type\":\"security\",\"fingerprint\":\"" + std::string(64, 'a') + "\",\"pairing_code\":\"" + std::string(32, 'b') + "\"}");
     send(R"({"state":"requesting_access"})"); usleep(50000);
     send(R"({"type":"stream","monitor":0,"codec":"hevc","encoder":"test_encoder","width":1920,"height":1080,"fps":72})");
     send(R"({"state":"listening"})");
@@ -240,10 +246,90 @@ struct ControlUiTest {
         default: return true;
         }
     }
+    int route_step = 0;
+    static void visible_control(Gtk::Widget& control) {
+        auto* scroll = gtk_widget_get_ancestor(control.gobj(), GTK_TYPE_SCROLLED_WINDOW);
+        graphene_rect_t bounds{};
+        check(scroll && gtk_widget_get_mapped(control.gobj()) &&
+              gtk_widget_compute_bounds(control.gobj(), scroll, &bounds), "connection control is mapped");
+        check(bounds.origin.x >= -1 && bounds.origin.y >= -1 &&
+              bounds.origin.x + bounds.size.width <= gtk_widget_get_width(scroll) + 1 &&
+              bounds.origin.y + bounds.size.height <= gtk_widget_get_height(scroll) + 1,
+              "connection control fits without scrolling");
+    }
+    bool check_connection() {
+        switch (route_step) {
+        case 0:
+            check(w.settings_.transport == "lan" && !w.settings_.remember && !w.request_new_identity_,
+                  "initial LAN is unremembered");
+            visible_control(w.transport_); visible_control(w.remember_);
+            check(w.transport_.grab_focus(), "connection chooser accepts keyboard focus");
+            check(gtk_widget_child_focus(GTK_WIDGET(w.settings_box_.gobj()), GTK_DIR_TAB_FORWARD) &&
+                  gtk_window_get_focus(w.gobj()) == GTK_WIDGET(w.remember_.gobj()),
+                  "Tab reaches Remember headsets from the connection chooser");
+            w.transport_.set_selected(1);
+            check(!w.remember_.get_active() && !w.request_new_identity_ && !w.settings_.remote_input,
+                  "choosing USB does not opt into trust or control");
+            check(w.pair_route_.get_text().find("USB cable") != Glib::ustring::npos &&
+                  !w.legacy_pairing_->get_visible(), "USB guidance offers no legacy fallback");
+            w.remember_.set_active(true);
+            check(w.settings_.remember && w.request_new_identity_ && !w.settings_.remote_input,
+                  "only explicit opt-in requests setup, without remote input");
+            w.start_button_.grab_focus();
+            ++route_step; return false;
+        case 1:
+            visible_control(w.transport_); visible_control(w.remember_);
+            if (!snapshot("connection-usb")) return false;
+            w.transport_.set_selected(2);
+            w.text_scale_.set_value(150);
+            ++route_step; return false;
+        case 2:
+            check(!w.discovery_.get_sensitive() && w.settings_.transport == "tunnel" &&
+                  w.pair_route_.get_text().find("private VPN") != Glib::ustring::npos,
+                  "private VPN does not advertise or suggest nearby hosts");
+            visible_control(w.transport_); visible_control(w.remember_);
+            if (!snapshot("connection-large-text")) return false;
+            w.text_scale_.set_value(100);
+            ++route_step; return false;
+        case 3: {
+            if (!snapshot("connection-vpn")) return false;
+            std::string error;
+            check(w.server_.start({self_path(), "--mock-trusted-server"}, error), "start test-only remembered peer");
+            w.update_actions(); ++route_step; return false;
+        }
+        case 4:
+            if (w.pin_.empty() || !w.trusted_box_.get_visible() || !w.input_available_[0] ||
+                w.status_badge_.get_text() != "Listening") return false;
+            check(!w.live_input_.get_sensitive() && !w.live_input_.get_active(),
+                  "view-only remembered session neither enables nor displays input as active");
+            check(!w.copy_code_.get_sensitive() && !w.legacy_pairing_->get_visible() &&
+                  !w.settings_box_.get_sensitive(), "remembered path locks edits and withholds credentials");
+            w.stack_.set_visible_child("pair"); ++route_step; return false;
+        case 5: {
+            if (!snapshot("remembered")) return false;
+            auto* button = find_button(GTK_WIDGET(w.trusted_box_.gobj()), "Forget");
+            check(button, "remembered peer offers Forget");
+            g_signal_emit_by_name(button, "clicked");
+            check(find_button(GTK_WIDGET(w.trusted_box_.gobj()), "Disconnect and forget"),
+                  "revocation needs a second explicit action");
+            w.stop_server(); ++route_step; return false;
+        }
+        case 6:
+            if (w.server_.running()) return false;
+            check(!w.trusted_box_.get_visible() && w.pin_.empty(), "previous peers cleared on stop");
+            w.stack_.set_visible_child("stream"); w.remember_.set_active(false); w.transport_.set_selected(0);
+            check(w.discovery_.get_sensitive() && !w.request_new_identity_ && !w.settings_.remember &&
+                  w.legacy_pairing_->get_visible() && w.pair_route_.get_text().find("local network") != Glib::ustring::npos,
+                  "return to LAN restores optional manual pairing but no trust");
+            ++route_step; return false;
+        default: return true;
+        }
+    }
     bool tick() {
         check(++ticks < 100, "UI test deadline");
         if (!check_theme()) return true;
         if (!check_navigation()) return true;
+        if (!check_connection()) return true;
         switch (step) {
         case 0:
             check(!w.server_.running() && !w.settings_.remote_input && w.settings_.fps == 72, "initial view-only defaults");
@@ -316,7 +402,8 @@ struct ControlUiTest {
     }
 };
 int main(int argc, char** argv) {
-    if (argc > 1 && std::string(argv[1]) == "--mock-server") return mock_server();
+    if (argc > 1 && std::string(argv[1]) == "--mock-server") return mock_server(false);
+    if (argc > 1 && std::string(argv[1]) == "--mock-trusted-server") return mock_server(true);
     const auto* display = g_getenv("WAYLAND_DISPLAY"); const auto* config = g_getenv("XDG_CONFIG_HOME");
     check(g_getenv("METUXA_TEST_ISOLATED") && display && std::string(display).rfind("metuxa-test-", 0) == 0 && config && std::string(config).rfind("/tmp/metuxa-ui-", 0) == 0, "requires isolated Weston display and temporary config");
     FakeSettingsPortal portal;

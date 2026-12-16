@@ -30,7 +30,14 @@ metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the ori
 
 ## What's new in 0.5.0 · preview
 
-Pair once and reconnect by device, even when the PC changes address. Choose your path before sharing. USB and VPN require **Advanced settings → Remember headsets**. On LAN, it’s optional. The desktop and headset must both run the preview to try these controls.
+Pair once and reconnect by device, even when the PC changes address. Choose your path before sharing. USB and VPN require **Connection → Remember headsets**. On LAN, it’s optional. The desktop and headset must both run the preview to try these controls.
+
+<p align="center">
+  <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" alt="USB cable selected with Remember headsets on" width="48%"></a>
+  <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" alt="Remembered headset and Forget on a private VPN" width="48%"></a>
+</p>
+
+Linux desktop preview, 0.5.0. These are real GTK windows with sample device IDs and a test address. Select a screenshot for the full view.
 
 | Where you are | On Linux: **Connection** | On Quest |
 | --- | --- | --- |
@@ -43,7 +50,7 @@ USB needs a headset that offers CDC-NCM and an active Linux NCM interface. A cha
 <details>
 <summary><strong>Pair once, reconnect or remove access</strong></summary>
 
-1. On Linux enable **Advanced settings → Remember headsets**. Choose **Start server**, approve sharing, then **Pair headset → Pair a headset**.
+1. On Linux enable **Connection → Remember headsets**. Choose **Start server**, approve sharing, then **Pair headset → Pair a headset**.
 2. On Quest select the PC. On LAN, open **Remembered PCs**. Choose **Remember this PC**. Compare **all ten digits** and confirm on both screens only if they match.
 3. Next time, start sharing and select the remembered PC for that route. No new code is needed. On LAN, use **Try current address** if the address changed. **Saved PCs** holds older connection profiles, not proof of identity. Remote input still needs permission.
 4. To revoke a headset, choose **Forget → Disconnect and forget** on the PC. **Forget** on Quest removes its local key only. A lost key requires a new pairing. [How remembered devices work](docs/TRUST.md)
@@ -53,6 +60,15 @@ USB needs a headset that offers CDC-NCM and an active Linux NCM interface. A cha
 **Latency.** The receiver distinguishes reordered packets from losses and requests repairs immediately. A second gap no longer gives an older gap another 30 ms. [Measure each stage](docs/LATENCY.md) or film the screen and lens together. No headset latency numbers are claimed yet.
 
 **PC VR.** Stop desktop sharing first. The Linux menu’s [PC VR companions](docs/PCVR.md) can open a compatible, separately installed ALVR or WiVRn dashboard after confirmation. That app handles its own setup, pairing and VR stream. Metuxa's desktop panels are still 2D, not a SteamVR driver or OpenXR runtime.
+
+<details>
+<summary><strong>PC VR companions on Linux</strong></summary>
+
+<p align="center">
+  <a href="docs/assets/pc-vr-companions.png"><img src="docs/assets/pc-vr-companions.png" alt="WiVRn and ALVR setup links with launch disabled until installed" width="572"></a>
+</p>
+
+</details>
 
 <a name="install"></a>
 
@@ -96,24 +112,13 @@ Default network ports: discovery **UDP 7877**, TLS control **TCP 7878-7880** for
 | Network and updates | Direct local PC-to-Quest connection. New builds use signed updates; installation stays explicit. |
 
 <details>
-<summary><strong>The desktop control panel</strong></summary>
-
-<p align="center">
-  <img src="docs/assets/control-panel.png" alt="metuxa GTK control panel, stopped, showing capture, sound, input and quality settings" width="650">
-</p>
-
-Linux control panel with sharing stopped.
-
-</details>
-
-<details>
-<summary><strong>The Quest launcher</strong></summary>
+<summary><strong>Earlier Quest launcher</strong></summary>
 
 <p align="center">
   <img src="docs/assets/quest-launcher.png" alt="metuxa Android launcher with neutral dark-gray pairing and remote-input controls" width="900">
 </p>
 
-Quest launcher rendered with native Android Views.
+This is the earlier Quest interface, not a capture from the 0.5.0 preview.
 
 </details>
 

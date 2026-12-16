@@ -65,7 +65,7 @@ release on physical disconnect remain separate acceptance tests.
 
 ## Try it on the candidate
 
-1. Before starting the Linux server, enable **Remember headsets** in Advanced.
+1. Before starting the Linux server, enable **Connection → Remember headsets**.
    Start sharing. Open **Pair a headset** on the connection page. If this is a
    new install and the app was closed before creating a key, explicitly toggle
    the switch on again. An absent or broken saved key never silently re-pairs.
