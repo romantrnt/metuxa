@@ -11,7 +11,7 @@ src=client/quest/app/src/main/java/com/metashare/client
 "$CXX" -std=c++20 -Wall -Wextra -Werror -I src/streamer tests/latency/feedback_test.cpp -o "$work/feedback"
 "$work/feedback" < "$work/records"
 "$JAVAC" -encoding UTF-8 -Xlint:all -Werror -cp "$work" -d "$work" "$src/SecureTransport.java" \
-    "$src/RtpReceiver.java" client/quest/tests/media/android/os/SystemClock.java \
+    "$src/PeerRoute.java" "$src/RtpReceiver.java" client/quest/tests/media/android/os/SystemClock.java \
     client/quest/tests/media/android/util/Log.java tests/latency/EncryptedReplay.java
 "$JAVA" -ea -cp "$work" com.metashare.client.EncryptedReplay
 python3 -B tests/latency/test_optical.py

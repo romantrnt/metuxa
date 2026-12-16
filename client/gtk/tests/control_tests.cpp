@@ -67,6 +67,9 @@ int main(int argc, char** argv) {
     check(e.get("state") == "connected" && e.number("input_active") == 1 && e.number("monitor") == 1, "status fields");
     check(!parse_event("garbage", e) && !parse_event("[]", e) && !parse_event(std::string(9000, 'x'), e), "reject invalid event");
     check(parse_event("{\"type\":\"stream\",\"fps\":\"wrong\",\"monitor\":-2}", e) && e.number("fps", -1) == -1 && e.number("monitor", -1) == -1, "reject bad field types and ranges");
+    check(parse_event(R"({"type":"pairing_request","remember":true})", e) && e.number("remember") == 1, "explicit trusted pairing request");
+    check(parse_event(R"({"type":"pairing_request"})", e) && e.number("remember") != 1, "legacy requests remain distinct");
+    check(parse_event(R"({"type":"trusted_begin","clients":2})", e) && e.number("clients") == 2, "trusted device count");
     const std::string secret(32, 'a');
     check(sanitize_log("pairing_code=" + secret).find(secret) == std::string::npos, "redact named secret");
     check(sanitize_log("random " + secret).find(secret) == std::string::npos, "redact unlabelled secret");
@@ -76,9 +79,9 @@ int main(int argc, char** argv) {
     char temp[] = "/tmp/metuxa-control-test-XXXXXX"; auto* dir = mkdtemp(temp); check(dir, "make isolated config directory");
     std::string path = std::string(dir) + "/metuxa/control.ini", warning;
     check(load_settings(path, warning) == Settings{}, "missing config defaults");
-    Settings saved; saved.fps = 90; saved.bitrate = 12000; saved.remote_input = true;
+    Settings saved; saved.fps = 90; saved.bitrate = 12000; saved.remote_input = true; saved.remember = true;
     check(save_settings(path, saved, warning), "save config atomically");
-    auto loaded = load_settings(path, warning); check(loaded.fps == 90 && loaded.bitrate == 12000 && !loaded.remote_input, "persist preferences but not remote-control consent");
+    auto loaded = load_settings(path, warning); check(loaded.fps == 90 && loaded.bitrate == 12000 && !loaded.remote_input && loaded.remember, "persist preferences but not remote-control consent");
     struct stat st{}; check(stat(path.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600, "private settings permissions");
     g_file_set_contents(path.c_str(), "broken [", -1, nullptr); warning.clear();
     check(load_settings(path, warning) == Settings{} && !warning.empty(), "malformed settings fail safe");

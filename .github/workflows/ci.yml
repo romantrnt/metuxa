@@ -37,6 +37,7 @@ jobs:
           sh tests/latency/run.sh
           sh tests/routing/run.sh
           sh tests/trust/run.sh
+          timeout 55 python3 tests/trust/launcher.py build/src/streamer/metuxa-server
       - name: Isolated desktop UI regression tests
         run: bash client/gtk/tests/run-isolated-ui.sh "$PWD/build/client/gtk/metuxa-ui-tests"
   android:
@@ -80,7 +81,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install candidate host tools (not bundled dependencies)
-        run: sudo apt-get update && sudo apt-get install -y podman ffmpeg iproute2 python3-cryptography
+        run: sudo apt-get update && sudo apt-get install -y podman ffmpeg iproute2 python3-cryptography squashfs-tools openjdk-17-jdk-headless
       - name: Assemble, compare and smoke the locked AppImage
         run: bash scripts/build-candidate.sh appimage "$GITHUB_SHA" "$RUNNER_TEMP/linux-candidate"
       - name: Archive Linux candidate and source correspondence

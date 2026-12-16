@@ -31,6 +31,7 @@ for name in ['LICENSE','THIRD-PARTY-NOTICES.md']:
 metadata=app/'usr/share/metuxa'
 for filename in ['sources.lock.json','ubuntu-build-packages.lock','alpine-build-packages.lock']:
     shutil.copyfile(root/'scripts/appimage'/filename,metadata/filename)
+if (work/"runtime-provenance.txt").exists(): shutil.copyfile(work/"runtime-provenance.txt", metadata/"runtime-provenance.txt")
 for filename in ['ubuntu-packages.tsv','runtime-packages.txt']:
     shutil.copyfile(work/filename,metadata/filename)
 packages=json.loads((metadata/'ubuntu-packages.json').read_text())

@@ -96,7 +96,9 @@ bool ServerProcess::set_input(bool enabled) {
 }
 bool ServerProcess::pairing_command(const std::string& command) {
     if (!running() || stopping_ || control_fd_ < 0) return false;
-    bool valid = command == "PAIR_OPEN" || command == "PAIR_CLOSE";
+    bool valid = command == "PAIR_OPEN" || command == "PAIR_CLOSE" || command == "PAIR_LIST";
+    if (command.starts_with("PAIR_REVOKE ") && command.size() == 76)
+        valid = command.find_first_not_of("0123456789abcdef", 12) == std::string::npos;
     for (const auto* prefix : {"PAIR_ACCEPT ", "PAIR_REJECT "}) {
         const std::string p(prefix);
         if (command.rfind(p, 0) == 0 && command.size() == p.size() + 32) {

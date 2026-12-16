@@ -41,6 +41,8 @@ public final class StreamSession {
     private volatile VideoDecoder videoDecoder;
     private final SessionInputQueue inputQueue=new SessionInputQueue(512);
     private String host,fingerprint,pairingToken;
+    private RememberedPeer remembered;
+    private PeerRoute route = PeerRoute.LAN;
     private int basePort;
     private boolean audioEnabled;
     private final DesktopOrientation orientation = new DesktopOrientation();
@@ -51,10 +53,18 @@ public final class StreamSession {
         this.settings=new AppSettings(context.getApplicationContext());
     }
     public synchronized void configure(String host,int basePort,String fingerprint,String pairingToken,boolean audioEnabled) {
+        configure(host,basePort,fingerprint,pairingToken,audioEnabled,null);
+    }
+    synchronized void configure(String host,int basePort,String fingerprint,String pairingToken,boolean audioEnabled,RememberedPeer remembered) {
         if(worker!=null) throw new IllegalStateException("Stop the session before changing its server");
         if(host==null || host.trim().isEmpty() || basePort<1 || monitorIndex<0 || monitorIndex>=16 || basePort+monitorIndex>65535)
             throw new IllegalArgumentException("Invalid server endpoint");
-        SecureTransport.unhex(fingerprint,32); SecureTransport.unhex(pairingToken,16);
+        SecureTransport.unhex(fingerprint,32);
+        if(remembered==null) SecureTransport.unhex(pairingToken,16);
+        else if(pairingToken!=null || !remembered.pin.equals(fingerprint))
+            throw new IllegalArgumentException("Wrong pairing credentials");
+        this.remembered=remembered;
+        this.route=remembered==null ? PeerRoute.LAN : remembered.route;
         this.host=host.trim(); this.basePort=basePort; this.fingerprint=fingerprint;
         this.pairingToken=pairingToken; this.audioEnabled=audioEnabled && monitorIndex==0;
     }
@@ -99,12 +109,13 @@ public final class StreamSession {
                 explicitReconnect=false;
                 try {
                     postStatus("Connecting securely to "+host+"…");
-                    InetAddress address=InetAddress.getByName(host);
+                    InetAddress address=route.resolve(host);
                     if(!running) break;
                     negotiateAndRender(new InetSocketAddress(address,basePort+monitorIndex));
                     retry=0;
                 } catch(SSLHandshakeException securityFailure) {
-                    if(running) postStatus("Server identity could not be verified. Check the fingerprint on the server and pair again.");
+                    if(running) postStatus(remembered==null ? "Server identity could not be verified. Check the fingerprint on the server and pair again." :
+                        "Could not verify this remembered PC or headset. Check the address and pair again if the key changed.");
                     running=false;
                 } catch(Exception failure) {
                     // Never log wire content, credentials, session keys, or the
@@ -137,18 +148,21 @@ public final class StreamSession {
         SecureTransport.MediaCipher decryptor=null,encryptor=null;
         final AtomicBoolean sessionActive=new AtomicBoolean(true);
         try {
-            SSLSocket socket=SecureTransport.pinnedSocket(fingerprint);
+            SSLSocket socket=remembered==null ? SecureTransport.pinnedSocket(fingerprint) : remembered.socket(fingerprint);
             final SocketShutdown socketShutdown=new SocketShutdown(socket,"MetuxaSocketClose-"+monitorIndex);
             signalingSocket=socketShutdown;
             if(!running) return;
             socket.setTcpNoDelay(true); socket.setSoTimeout(5000);
+            route.bind(socket);
             socket.connect(endpoint,3000); socket.startHandshake();
             SecureTransport.LineReader sigIn=new SecureTransport.LineReader(socket.getInputStream());
             OutputStream sigOut=socket.getOutputStream();
-            sendLine(sigOut,"AUTH "+pairingToken);
+            if(remembered==null) sendLine(sigOut,"AUTH "+pairingToken);
+            else sendLine(sigOut,"TRUST2");
             String helloLine=sigIn.readLine();
             if(helloLine==null || !helloLine.startsWith("HELLO ")) {
-                postStatus("Pairing was refused. Check the current code on the server.");
+                postStatus(remembered==null ? "Pairing was refused. Check the current code on the server." :
+                    "PC declined access. Check sharing and remembered headsets on the PC.");
                 running=false; return;
             }
             JSONObject hello=new JSONObject(helloLine.substring(6));
@@ -200,7 +214,7 @@ public final class StreamSession {
             boolean feedbackV1 = video.optInt("feedback", 0) == 1;
             receiver.enableExtendedFeedback(feedbackV1);
             decoder.setKeyframeRequester(receiver::requestKeyframe);
-            receiver.start(0);
+            receiver.start(0,route);
             sendLine(sigOut,"READY {\"port\":"+receiver.getLocalPort()+(feedbackV1 ? ",\"q\":1}" : "}"));
             if(!"START".equals(sigIn.readLine())) throw new IOException("Expected START");
             final SessionInputQueue.Session inputSession;

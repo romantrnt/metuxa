@@ -41,6 +41,51 @@ public class ThemeRenderTest {
     @Test public void narrowLauncher() throws Exception { exercise("narrow", 480, 1000, 1f); }
     @Test public void largeFontLauncher() throws Exception { exercise("large-font", 360, 800, 1.5f); }
 
+    @Test public void rememberedPCsAreDistinctFromManualProfiles() throws Exception {
+        RuntimeEnvironment.setQualifiers("w480dp-h900dp-mdpi"); RuntimeEnvironment.setFontScale(1f);
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        AppSettings preferences = new AppSettings(app);
+        preferences.preferences.edit().clear().commit(); preferences.flag("discover_on_open", false);
+        String pin = "1a2b3c4d" + new String(new char[56]).replace('\0', 'e');
+        java.io.File record = new java.io.File(app.getNoBackupFilesDir(), "metuxa.trust.v2." + pin);
+        assertTrue(record.createNewFile());
+        try {
+            // A stale record can be listed and forgotten, never used as a credential.
+            assertTrue(AndroidPeerKeys.hosts(app).contains(pin));
+            assertTrue(AndroidPeerKeys.contains(app, pin));
+            try { AndroidPeerKeys.load(app, pin); fail("Malformed record cannot authorize a PC"); }
+            catch (java.security.GeneralSecurityException expected) { /* no fallback */ }
+            HostEndpoint previous = new HostEndpoint("192.0.2.1", 7878);
+            TrustedDevicesDialog.rememberAddress(app, pin, previous);
+            ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class,
+                new Intent(app, MainActivity.class).putExtra("manage", true)).create().start().resume().visible();
+            View root = ((ViewGroup) controller.get().findViewById(android.R.id.content)).getChildAt(0);
+            layout(root, 480, 900);
+            Button trusted = find(root, "Remembered PCs", Button.class);
+            assertNotNull(trusted); assertNotNull(find(root, "Saved PCs", Button.class));
+            trusted.performClick();
+            Button forget = null;
+            for (int i=0; i<100 && forget==null; i++) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+                AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+                if (dialog != null) forget = find(dialog.getWindow().getDecorView(), "Forget PC  1a2b 3c4d", Button.class);
+                if (forget==null) Thread.sleep(10);
+            }
+            assertNotNull( "Remembered identity, not address, shown", forget);
+            assertNull(ConnectionCoordinator.INSTANCE.current());
+            forget.performClick();
+            AlertDialog ask = ShadowAlertDialog.getLatestAlertDialog();
+            ask.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(AndroidPeerKeys.contains(app, pin));
+            controller.pause().stop().destroy();
+            AndroidPeerKeys.forget(app, pin);
+            assertFalse(AndroidPeerKeys.contains(app, pin));
+        } finally {
+            app.getSharedPreferences("metuxa_route_hints", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+            if (record.exists()) assertTrue(record.delete());
+        }
+    }
     @Test public void stablePackageLabelsAndVersionedUi() throws Exception {
         RuntimeEnvironment.setQualifiers("w480dp-h900dp-mdpi"); RuntimeEnvironment.setFontScale(1f);
         android.app.Application app = RuntimeEnvironment.getApplication();

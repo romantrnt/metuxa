@@ -73,7 +73,10 @@ private:
     Glib::RefPtr<Gtk::CssProvider> text_provider_;
     sigc::connection update_timer_, update_poll_, pairing_timer_;
     std::chrono::steady_clock::time_point pairing_deadline_;
-    bool pairing_open_ = false;
+    bool pairing_open_ = false, request_new_identity_ = false;
+    Gtk::Switch remember_;
+    Gtk::Box trusted_box_{Gtk::Orientation::VERTICAL, 8};
+    Gtk::Expander* legacy_pairing_ = nullptr;
     std::string pairing_id_;
     Gtk::DropDown theme_, updates_, check_interval_;
     Gtk::SpinButton text_scale_;

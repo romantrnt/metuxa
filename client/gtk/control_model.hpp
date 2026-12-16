@@ -18,6 +18,7 @@ struct Settings {
     bool remote_input = false;
     bool hardware = true;
     bool discovery = true;
+    bool remember = false;
     void normalize();
     std::vector<std::string> arguments(const std::string& executable) const;
     bool operator==(const Settings&) const = default;

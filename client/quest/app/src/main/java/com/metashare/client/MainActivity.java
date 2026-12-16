@@ -29,6 +29,7 @@ import java.util.Set;
 public final class MainActivity extends Activity {
     private final ConnectionCoordinator coordinator = ConnectionCoordinator.INSTANCE;
     private AppSettings settings;
+    private TrustedDevicesDialog trustedDevices;
     private EditText host, port, fingerprint, token;
     private QuestSwitch audio, autoConnect, moveInput, clickInput, scrollInput, keyboardInput;
     private TextView presetStatus;
@@ -116,6 +117,18 @@ public final class MainActivity extends Activity {
         hosts = QuestUi.column(this); connection.addView(hosts);
         host = field(connection, "PC address", "192.168.1.20 or hostname", false); host.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         port = field(connection, "Base port", "7878", false); port.setInputType(InputType.TYPE_CLASS_NUMBER); port.setText("7878");
+        QuestUi.space(connection, 8);
+        trustedDevices = new TrustedDevicesDialog(this, this::startRemembered, this::showStatus, () -> {
+            cancelMetadataProbe(true); coordinator.disconnect(); refreshSession();
+        });
+        Button remembered = QuestUi.button(this, "Remembered PCs", false);
+        connection.addView(remembered, new LinearLayout.LayoutParams(-1,-2));
+        remembered.setOnClickListener(v -> {
+            HostEndpoint address = null;
+            try { address = HostEndpoint.parse(host.getText().toString(), port.getText().toString()); }
+            catch (IllegalArgumentException ignored) { /* Can still choose a remembered PC. */ }
+            trustedDevices.open(address);
+        });
         QuestUi.space(connection, 8);
         Button manual = QuestUi.button(this, "Manual pairing details", false); connection.addView(manual);
         LinearLayout manualFields = QuestUi.column(this); manualFields.setVisibility(View.GONE); connection.addView(manualFields);
@@ -265,6 +278,14 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Reconnect", (d, w) -> connect.run()).setNegativeButton("Cancel", null).show();
         else connect.run();
     }
+    private void startRemembered(HostEndpoint endpoint, RememberedPeer peer) {
+        updater.cancel(); cancelMetadataProbe(true); cancelPairing();
+        host.setText(endpoint.host); port.setText(Integer.toString(endpoint.port));
+        fingerprint.setText(""); token.setText(""); autoConnect.setChecked(false);
+        settings.options(audio.isChecked(), monitorCount.getSelectedItemPosition() + 1, false, "");
+        coordinator.connectRemembered(endpoint, peer, settings.audio(), settings.monitors());
+        openScreens(); refreshSession();
+    }
     private void beginPairing(HostEndpoint endpoint) {
         updater.cancel(); cancelMetadataProbe(true); cancelPairing();
         final PairingClient[] attempt = new PairingClient[1];
@@ -388,7 +409,7 @@ public final class MainActivity extends Activity {
         if (metadataProbe != null && pendingPrimaryGeneration == c.generation) return;
         cancelMetadataProbe(true); pendingPrimaryGeneration = c.generation;
         showStatus("Checking display size securely…", false);
-        StreamMetadataProbe attempt = new StreamMetadataProbe(); metadataProbe = attempt;
+        StreamMetadataProbe attempt = c.remembered == null ? new StreamMetadataProbe() : new StreamMetadataProbe(c.remembered); metadataProbe = attempt;
         attempt.start(c.endpoint, c.pin, c.token, size -> finishMetadataProbe(attempt, c, size));
     }
     private void finishMetadataProbe(StreamMetadataProbe attempt, ConnectionCoordinator.Connection c, int[] size) {
@@ -499,7 +520,8 @@ public final class MainActivity extends Activity {
     private void showStatus(String text, boolean error) { if (status != null) { status.setText(text); status.setTextColor(error ? QuestUi.color(this, R.color.quest_error) : QuestUi.color(this, R.color.quest_muted)); } }
     private void refreshSession() {
         ConnectionCoordinator.Connection c = coordinator.current();
-        sessionStatus.setText(c == null ? coordinator.lastStatus : (c.connected ? "Connected to " : "Session for ") + c.endpoint.key() + "\n" + coordinator.lastStatus);
+        sessionStatus.setText(c == null ? coordinator.lastStatus : (c.connected ? "Connected to " : "Session for ") +
+            (c.remembered == null ? "" : TrustedDevicesDialog.label(c.pin) + "  ·  ") + c.endpoint.key() + "\n" + coordinator.lastStatus);
         resumeButton.setVisibility(c == null ? View.GONE : View.VISIBLE); disconnectButton.setVisibility(c == null ? View.GONE : View.VISIBLE);
         refreshInputControls();
     }
@@ -514,7 +536,7 @@ public final class MainActivity extends Activity {
         connectionCard.setLayoutParams(left); controlsCard.setLayoutParams(right);
     }
     @Override protected void onResume() { super.onResume(); if (refreshTheme()) return; refreshSession(); if (pendingPrimaryGeneration >= 0 && coordinator.matches(pendingPrimaryGeneration)) openScreens(); checkUpdates(true); if (getIntent().getBooleanExtra("updates", false)) { getIntent().removeExtra("updates"); showUpdates(); } if (getIntent().getBooleanExtra("input_settings", false)) { getIntent().removeExtra("input_settings"); showInputSettings(); } if (!scanned && settings.discoverOnOpen()) { scanned = true; scan(); } }
-    @Override protected void onStop() { if (overflowMenu != null) overflowMenu.dismiss(); cancelMetadataProbe(false); updater.cancel(); cancelPairing(); if (diagnosticsDialog != null) diagnosticsDialog.dismiss(); if (discovery != null) { discovery.cancel(); discovery = null; scanButton.setEnabled(true); discoveryStatus.setText("Scan stopped. Choose Find nearby PCs to try again."); } super.onStop(); }
+    @Override protected void onStop() { if (trustedDevices != null) trustedDevices.cancel(); if (overflowMenu != null) overflowMenu.dismiss(); cancelMetadataProbe(false); updater.cancel(); cancelPairing(); if (diagnosticsDialog != null) diagnosticsDialog.dismiss(); if (discovery != null) { discovery.cancel(); discovery = null; scanButton.setEnabled(true); discoveryStatus.setText("Scan stopped. Choose Find nearby PCs to try again."); } super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); }
-    @Override protected void onDestroy() { cancelMetadataProbe(false); cancelPairing(); if (updater != null) updater.close(); if (updateDialog != null) updateDialog.dismiss(); if (aboutDialog != null) aboutDialog.dismiss(); if (settingsDialog != null) { settingsDialog.setOnDismissListener(null); settingsDialog.dismiss(); } super.onDestroy(); }
+    @Override protected void onDestroy() { if (trustedDevices != null) trustedDevices.cancel(); cancelMetadataProbe(false); cancelPairing(); if (updater != null) updater.close(); if (updateDialog != null) updateDialog.dismiss(); if (aboutDialog != null) aboutDialog.dismiss(); if (settingsDialog != null) { settingsDialog.setOnDismissListener(null); settingsDialog.dismiss(); } super.onDestroy(); }
 }

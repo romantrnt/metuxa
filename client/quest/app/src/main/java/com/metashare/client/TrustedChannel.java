@@ -54,6 +54,7 @@ final class TrustedChannel {
     }
 
     interface Confirmation {
+        default void checkHost(String pin) throws IOException {}
         // Called on a worker, while the comparison is also visible at the PC.
         void show(String digits) throws IOException;
         // Must require positive, local approval. Implementations enforce the
@@ -126,6 +127,8 @@ final class TrustedChannel {
             peer.startHandshake();
             peer.setSoTimeout(500);
             X509Certificate leaf=(X509Certificate)peer.getSession().getPeerCertificates()[0];
+            String hostPin=PairingCode.hex(sha(leaf.getPublicKey().getEncoded()));
+            approval.checkHost(hostPin);
             MessageDigest hash=MessageDigest.getInstance("SHA-256");
             hash.update("metuxa-pair2-mutual-tls\0".getBytes(StandardCharsets.US_ASCII));
             hash.update(sha(leaf.getEncoded()));
@@ -149,7 +152,7 @@ final class TrustedChannel {
                 throw new IOException("Pairing not confirmed");
             send(peer,"PAIR_CONFIRM2");
             if(!"PAIRED2".equals(read(input,deadline))) throw new IOException("PC did not remember the headset");
-            return PairingCode.hex(sha(leaf.getPublicKey().getEncoded()));
+            return hostPin;
         } finally { Arrays.fill(random,(byte)0); }
     }
 }

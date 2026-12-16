@@ -62,3 +62,28 @@ non-production EC keys, private test state, actual Linux signaling and media
 session setup on loopback, and a Java approval harness. Existing PAIR1 tests
 stay separate. Device Keystore behavior, OS consent, GUI lifecycle and input
 release on physical disconnect remain separate acceptance tests.
+
+## Try it on the candidate
+
+1. Before starting the Linux server, enable **Remember headsets** in Advanced.
+   Start sharing. Open **Pair a headset** on the connection page. If this is a
+   new install and the app was closed before creating a key, explicitly toggle
+   the switch on again. An absent or broken saved key never silently re-pairs.
+2. Choose the PC or enter its address in Quest. Select **Remembered PCs** →
+   **Remember this PC**. Verify the entire comparison code on both displays;
+   reject on either screen if any digit differs. No code is kept for later.
+3. On later launches, start sharing on the PC and select the PC in
+   **Remembered PCs**. The short ID is only a label. If its address changed,
+   select the new endpoint in the launcher first and choose **Try current
+   address** on the remembered device. Only an authenticated connection
+   updates the address hint. The three panels and metadata probe each perform
+   their own handshake. Previously saved manual profiles stay separate.
+4. Revoke a headset on the PC with **Forget** → **Disconnect and forget**.
+   On Quest, **Forget PC** deletes the local key, not the PC's access list.
+   If pairing was interrupted after host approval, revoke the stale entry
+   there as well. Remote input is still opt-in per PC session.
+
+The optional launcher test takes a local server binary: run
+`python3 tests/trust/launcher.py build/src/streamer/metuxa-server`.
+It uses generated frames on loopback with audio, discovery and input disabled,
+not the user's desktop.

@@ -121,10 +121,12 @@ public final class RtpReceiver {
     }
 
     /** Bind to localPort (0 = ephemeral) and start receiving. */
-    public void start(int localPort) throws Exception {
+    public void start(int localPort) throws Exception { start(localPort, PeerRoute.LAN); }
+    void start(int localPort, PeerRoute route) throws Exception {
         if (decryptor == null || encryptor == null || remoteAddress == null)
             throw new IllegalStateException("Encrypted media required");
         socket = new DatagramSocket(null);
+        route.bind(socket);
         socket.setReuseAddress(true);
         socket.bind(new InetSocketAddress(localPort));
         socket.connect(remoteAddress, remotePort);

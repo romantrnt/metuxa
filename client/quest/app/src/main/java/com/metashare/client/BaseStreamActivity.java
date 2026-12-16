@@ -95,7 +95,12 @@ abstract class BaseStreamActivity extends Activity implements RemoteSurfaceView.
             public void onAvailableMonitors(int count) { runOnUiThread(() -> { if (current() && primary()) { connection.availableMonitors = Math.max(1, Math.min(3, count)); updateMonitors(); } }); }
             public void onConnected() { runOnUiThread(() -> {
                 if (!current()) return; displayFailure = null; forwarder.connected();
-                if (primary()) { connection.connected = true; updateMonitors(); }
+                if (primary()) {
+                    connection.connected = true;
+                    if (connection.remembered != null && connection.remembered.route == PeerRoute.LAN)
+                        TrustedDevicesDialog.rememberAddress(getApplicationContext(), connection.pin, connection.endpoint);
+                    updateMonitors();
+                }
                 showStatus(streamingStatus());
             }); }
             public void onDisconnected() { runOnUiThread(() -> {
@@ -108,7 +113,7 @@ abstract class BaseStreamActivity extends Activity implements RemoteSurfaceView.
             }); }
         });
         try {
-            stream.configure(connection.endpoint.host, connection.endpoint.port, connection.pin, connection.token, primary() && connection.audio);
+            stream.configure(connection.endpoint.host, connection.endpoint.port, connection.pin, connection.token, primary() && connection.audio, connection.remembered);
             forwarder.setSession(stream); stream.start();
         } catch (RuntimeException e) { stopStream(); showStatus("Cannot start this connection. Check the PC address and pairing details in Settings."); }
     }

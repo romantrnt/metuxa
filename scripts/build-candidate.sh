@@ -44,6 +44,8 @@ case "$1" in
     ;;
   appimage)
     export WORK="$work/stage"
+    python3 scripts/appimage/reuse-runtime.py
+    cp "$WORK/runtime-provenance.txt" "$out/RUNTIME.txt"
     python3 scripts/appimage/fetch-sources.py
     python3 scripts/appimage/fetch-runtime-sources.py
     builder=localhost/metuxa-appimage-toolchain:"$sha"
@@ -56,9 +58,6 @@ case "$1" in
       python3 /source/scripts/appimage/collect-appdir.py
       python3 /source/scripts/appimage/collect-sources.py
       dpkg-query -W > /work/ubuntu-packages.tsv'
-    podman run --rm "${mount[@]}" \
-      docker.io/library/alpine@sha256:2d8a11041a92082ba21e364dec73559ce44f1de69b60fa68315f6d3774e59117 \
-      sh -ec 'apk add --no-cache bash=5.2.37-r0 && bash /source/scripts/appimage/build-runtime.sh'
     python3 scripts/appimage/finalize-appdir.py
     "$WORK/build-app/src/streamer/metuxa-server" --version | grep -F "metuxa $version "
     (cd "$WORK/AppDir"; sha256sum --quiet -c usr/share/metuxa/FILES.sha256)

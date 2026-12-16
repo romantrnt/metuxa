@@ -17,11 +17,18 @@ final class ConnectionCoordinator {
         final long generation;
         final HostEndpoint endpoint;
         final String pin, token;
+        final RememberedPeer remembered;
         final boolean audio;
         int desiredMonitors;
         int availableMonitors = 1;
         boolean connected, primaryLaunched;
         Connection(long generation, HostEndpoint endpoint, String pin, String token, boolean audio, int count) {
+            this(generation, endpoint, pin, token, audio, count, null);
+        }
+        Connection(long generation, HostEndpoint endpoint, String pin, String token, boolean audio, int count, RememberedPeer remembered) {
+            if (remembered != null && (token != null || !pin.equals(remembered.pin)))
+                throw new IllegalArgumentException("Do not mix temporary and remembered credentials");
+            this.remembered = remembered;
             this.generation = generation; this.endpoint = endpoint; this.pin = pin; this.token = token; this.audio = audio;
             desiredMonitors = Math.max(1, Math.min(3, count));
         }
@@ -31,12 +38,27 @@ final class ConnectionCoordinator {
         connection = new Connection(++generation, endpoint, pin, token, audio, count);
         lastStatus = "Connecting to " + endpoint.key(); return connection;
     }
+    Connection connectRemembered(HostEndpoint endpoint, RememberedPeer peer, boolean audio, int count) {
+        disconnect();
+        Connection next = new Connection(++generation, endpoint, peer.pin, null, audio, count, peer);
+        connection = next;
+        lastStatus = "Connecting to remembered PC " + endpoint.key();
+        peer.route.watch(() -> {
+            if (connection == next) {
+                disconnect();
+                lastStatus = "Connection path lost. Reconnect the cable or choose another path.";
+            }
+        });
+        return next;
+    }
     Connection current() { return connection; }
     boolean matches(long id) { return connection != null && connection.generation == id; }
     void register(Panel panel) { if (!panels.contains(panel)) panels.add(panel); }
     void unregister(Panel panel) { panels.remove(panel); }
     void disconnect() {
+        Connection previous = connection;
         connection = null; generation++;
+        if (previous != null && previous.remembered != null) previous.remembered.route.close();
         for (Panel panel : new ArrayList<>(panels)) panel.disconnectPanel();
         panels.clear(); lastStatus = "Disconnected. Choose Connect when you are ready.";
     }

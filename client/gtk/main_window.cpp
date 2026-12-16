@@ -179,6 +179,13 @@ void MainWindow::build_ui() {
     advanced_box->append(row("Virtual-screen size", "Physical screens and windows keep their captured size.", *dimensions));
     advanced_box->append(row("Prefer hardware encoding", "Try supported GPU encoders before CPU fallback.", hardware_));
     spin(port_, 1024, 65530, 1); advanced_box->append(row("Base connection port", "Each additional screen uses the next port.", port_));
+    advanced_box->append(row("Remember headsets", "Compare codes once for each headset. Only paired devices can reconnect while you share. Input still needs permission.", remember_));
+    remember_.property_active().signal_changed().connect([this] {
+        if (loading_ || server_.running()) return;
+        const auto directory = std::string(g_get_user_config_dir()) + "/metuxa/trust-v2";
+        request_new_identity_ = remember_.get_active() && !g_file_test(directory.c_str(), G_FILE_TEST_EXISTS);
+        settings_changed();
+    });
     advanced_box->append(row("Local discovery", "Advertise metuxa on this network; pairing is still required.", discovery_));
     advanced->set_child(*advanced_box); settings_box_.append(*advanced);
     auto* reset = Gtk::make_managed<Gtk::Button>("Restore safe defaults"); reset->set_halign(Gtk::Align::START); reset->add_css_class("flat");
@@ -187,6 +194,7 @@ void MainWindow::build_ui() {
     auto* pairing_scroll = Gtk::make_managed<Gtk::ScrolledWindow>(); pairing_scroll->set_policy(Gtk::PolicyType::NEVER, Gtk::PolicyType::AUTOMATIC);
     auto* pairing = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 20); pairing->set_margin_end(4);
     pairing->append(label("Pair your headset", "session-title"));
+    trusted_box_.set_visible(false); pairing->append(trusted_box_);
     pairing->append(label("Choose this computer in metuxa on your Quest. Open pairing below, then compare the codes on both screens."));
     pair_open_button_.set_halign(Gtk::Align::START); pairing->append(pair_open_button_);
     pair_status_.set_xalign(0); pair_status_.set_wrap(true); pairing->append(pair_status_);
@@ -211,7 +219,7 @@ void MainWindow::build_ui() {
         if (!pairing_id_.empty()) server_.pairing_command("PAIR_REJECT " + pairing_id_);
         reset_pairing_request(); pair_status_.set_text("Pairing rejected.");
     });
-    auto* manual = Gtk::make_managed<Gtk::Expander>("Manual pairing (older clients)");
+    auto* manual = Gtk::make_managed<Gtk::Expander>("Manual pairing (older clients)"); legacy_pairing_ = manual;
     auto* manual_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 14);
     auto& address = section("Computer address"); endpoints_.set_xalign(0); endpoints_.set_wrap(true); endpoints_.set_selectable(true); address.append(endpoints_);
     copy_endpoint_.set_halign(Gtk::Align::START); address.append(copy_endpoint_); pairing->append(address);
@@ -256,7 +264,7 @@ void MainWindow::load_widgets() {
     fps_.set_value(settings_.fps); bitrate_.set_value(settings_.bitrate); monitors_.set_value(settings_.monitors);
     width_.set_value(settings_.width); height_.set_value(settings_.height); port_.set_value(settings_.port);
     audio_.set_active(settings_.audio); input_.set_active(settings_.remote_input);
-    hardware_.set_active(settings_.hardware); discovery_.set_active(settings_.discovery);
+    hardware_.set_active(settings_.hardware); discovery_.set_active(settings_.discovery); remember_.set_active(settings_.remember);
     unsigned profile = settings_.fps == 72 && settings_.bitrate == 8000 ? 0 : settings_.fps == 72 && settings_.bitrate == 16000 ? 1 : settings_.fps == 90 && settings_.bitrate == 12000 ? 2 : 3;
     profile_.set_selected(profile); loading_ = false; update_source(); update_stream_summary();
 }
@@ -265,7 +273,7 @@ Settings MainWindow::read_widgets() const {
     s.source = sources[std::min(source_.get_selected(), 3u)]; s.codec = codec_.get_selected() == 1 ? "h264" : "hevc";
     s.fps = fps_.get_value_as_int(); s.bitrate = bitrate_.get_value_as_int(); s.monitors = monitors_.get_value_as_int();
     s.width = width_.get_value_as_int(); s.height = height_.get_value_as_int(); s.port = port_.get_value_as_int();
-    s.audio = audio_.get_active(); s.remote_input = input_.get_active(); s.hardware = hardware_.get_active(); s.discovery = discovery_.get_active();
+    s.audio = audio_.get_active(); s.remote_input = input_.get_active(); s.hardware = hardware_.get_active(); s.discovery = discovery_.get_active(); s.remember = remember_.get_active();
     s.normalize(); return s;
 }
 void MainWindow::settings_changed() {
@@ -308,6 +316,11 @@ void MainWindow::apply_profile() {
 void MainWindow::start_server() {
     if (server_.running() || (update_job_ && update_job_->action == 3)) return;
     settings_ = read_widgets();
+    const auto directory = std::string(g_get_user_config_dir()) + "/metuxa/trust-v2";
+    if (settings_.remember && !request_new_identity_ && !g_file_test(directory.c_str(), G_FILE_TEST_EXISTS)) {
+        set_status("No saved PC identity", "If this is a new setup, turn Remember headsets off and on, then start sharing. Otherwise restore your original device store.", "error");
+        return;
+    }
     auto executable = resolve_server();
     if (executable.empty()) {
         set_status("Server not found", "Keep metuxa-server beside this app, or add it to your PATH.", "error");
@@ -320,7 +333,14 @@ void MainWindow::start_server() {
     streams_.clear(); input_available_.clear(); input_active_.clear(); audio_active_.clear(); diagnostic_events_.clear(); had_error_ = false;
     set_status("Starting server…", "Waiting for the server to start.", "busy");
     record_event("Starting");
-    if (!server_.start(settings_.arguments(executable), error)) {
+    auto arguments = settings_.arguments(executable);
+    if (settings_.remember) {
+        const bool initialize = request_new_identity_ && !g_file_test(directory.c_str(), G_FILE_TEST_EXISTS);
+        arguments.push_back(initialize ? "--create-device-store" : "--remember-devices");
+        arguments.push_back(directory);
+        request_new_identity_ = false;
+    }
+    if (!server_.start(arguments, error)) {
         set_status("Could not start", "Check Activity for details and verify the server build.", "error"); append_log(error); record_event("Launch failed"); update_actions(); return;
     }
     update_actions(); update_stream_summary();
@@ -339,25 +359,52 @@ void MainWindow::stop_server() {
 void MainWindow::on_event(const std::string& line) {
     Event event; if (!parse_event(line, event)) { append_log("Ignored an invalid server status message."); return; }
     const auto type = event.get("type"), state = event.get("state");
+    if (type == "trusted_begin" && settings_.remember) {
+        while (auto* widget = trusted_box_.get_first_child()) trusted_box_.remove(*widget);
+        trusted_box_.append(label("Remembered headsets", "section-title"));
+        if (event.number("clients") == 0) trusted_box_.append(label("No headsets yet. Open pairing and choose Remember this PC in Quest."));
+        trusted_box_.set_visible(true); return;
+    }
+    if (type == "trusted_peer" && settings_.remember) {
+        const auto id = event.get("id");
+        if (!hex_string(id, 64)) return;
+        auto* forget = Gtk::make_managed<Gtk::Button>("Forget");
+        auto* entry = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 12);
+        auto& name = label("Quest  " + id.substr(0, 4) + " " + id.substr(4, 4));
+        name.set_hexpand(true); entry->append(name); entry->append(*forget); trusted_box_.append(*entry);
+        forget->signal_clicked().connect([this, id, forget] {
+            if (forget->get_label() == "Forget") {
+                forget->set_label("Disconnect and forget"); return;
+            }
+            if (!server_.pairing_command("PAIR_REVOKE " + id)) pair_status_.set_text("Could not revoke access. Stop sharing.");
+            else forget->set_sensitive(false);
+        });
+        return;
+    }
+    if (type == "revoke_failed") {
+        pair_status_.set_text("Access change was not saved. Sharing stopped. Check your device store before restarting.");
+        return;
+    }
     if (type == "pairing_window") {
         pairing_open_ = event.number("open") == 1;
         pair_open_button_.set_label(pairing_open_ ? "Close pairing" : "Pair a headset");
         if (pairing_open_) {
             reset_pairing_request(); pairing_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(event.number("expires_seconds"), 1, 60));
-            pair_status_.set_text("Pairing is open for one minute. Select this computer on your headset.");
+            pair_status_.set_text(settings_.remember ? "Open Remembered PCs on your headset and choose Remember this PC within one minute." :
+                "Pairing is open for one minute. Select this computer on your headset.");
         } else if (pairing_id_.empty()) pair_status_.set_text("Pairing is closed.");
         return;
     }
     if (type == "pairing_request") {
         const auto id = event.get("id"), digits = event.get("code"), peer = event.get("peer");
-        if (!hex_string(id, 32) || digits.size() != 11 || digits[5] != ' ' ||
+        if ((event.number("remember") == 1) != settings_.remember || !hex_string(id, 32) || digits.size() != 11 || digits[5] != ' ' ||
             digits.substr(0,5).find_first_not_of("0123456789") != std::string::npos || digits.substr(6).find_first_not_of("0123456789") != std::string::npos ||
             !metashare::net::valid_peer_label(peer)) {
             server_.pairing_command("PAIR_CLOSE"); reset_pairing_request(); return;
         }
         reset_pairing_request(); pairing_open_ = false; pairing_id_ = id;
         pairing_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(event.number("expires_seconds"), 1, 60));
-        pair_digits_.set_text(digits); pair_peer_.set_text(peer.empty() ? "" : "Request from " + peer);
+        pair_digits_.set_text(digits); pair_peer_.set_text(settings_.remember ? "Remember this headset · " + peer : "Request from " + peer);
         pair_request_box_.set_visible(true); pair_open_button_.set_label("Cancel pairing"); stack_.set_visible_child("pair");
         pairing_timer_ = Glib::signal_timeout().connect([this] {
             const auto remaining = std::chrono::duration_cast<std::chrono::seconds>(pairing_deadline_ - std::chrono::steady_clock::now()).count();
@@ -369,14 +416,17 @@ void MainWindow::on_event(const std::string& line) {
     if (type == "pairing_closed") {
         if (!pairing_id_.empty() && event.get("id") != pairing_id_) return;
         const auto reason = event.get("reason"); reset_pairing_request(); pairing_open_ = false; pair_open_button_.set_label("Pair a headset");
+        if (settings_.remember) server_.pairing_command("PAIR_LIST");
         pair_status_.set_text(reason == "approved" ? "Headset approved. Connecting…" : reason == "rejected" ? "Pairing rejected." : reason == "expired" ? "Pairing expired. Open pairing to try again." : "Pairing ended. Open pairing to try again."); return;
     }
     if (type == "pairing_unavailable") {
         pair_status_.set_text(event.get("reason") == "limit" ? "Pairing attempt limit reached. Restart the server to try again." : event.get("reason") == "busy" ? "A pairing request is already open." : "Wait a few seconds before opening pairing again."); return;
     }
-    if (type == "security") {
+    if (type == "security" || type == "trusted_security") {
+        const bool remembered = type == "trusted_security";
+        if (remembered != settings_.remember) { stop_server(); return; }
         const auto pin = event.get("fingerprint"), code = event.get("pairing_code");
-        if (!hex_string(pin, 64) || !hex_string(code, 32)) { append_log("Invalid server pairing information; connection details withheld."); return; }
+        if (!hex_string(pin, 64) || (remembered ? !code.empty() : !hex_string(code, 32))) { append_log("Invalid server pairing information; connection details withheld."); return; }
         pin_ = pin; code_ = code; fingerprint_.set_text(pin_); pairing_code_.set_text(code_);
         auto addresses = local_endpoints(settings_.port);
         primary_endpoint_ = addresses.empty() ? "" : addresses.front();
@@ -384,7 +434,13 @@ void MainWindow::on_event(const std::string& line) {
         endpoints_.set_text(text.empty() ? "No active IPv4 network address found. Connect to the same network as your headset." : text);
         pairing_hint_.set_text("Compare the full fingerprint on the headset before pairing. This code authorizes only the current server session.");
         pair_open_button_.set_sensitive(!server_.stopping()); pair_status_.set_text("Pairing is closed. Open it when your headset is ready.");
-        copy_code_.set_sensitive(true); copy_pin_.set_sensitive(true); copy_endpoint_.set_sensitive(!primary_endpoint_.empty()); reveal_code_.set_sensitive(true);
+        copy_code_.set_sensitive(!remembered); copy_pin_.set_sensitive(!remembered); copy_endpoint_.set_sensitive(!primary_endpoint_.empty()); reveal_code_.set_sensitive(!remembered);
+        legacy_pairing_->set_visible(!remembered);
+        if (remembered) {
+            pairing_hint_.set_text("Trusted PCs compare a code once. The network address may change.");
+            pair_status_.set_text("PC  " + pin.substr(0, 4) + " " + pin.substr(4, 4) + " · Open pairing for a new headset.");
+            server_.pairing_command("PAIR_LIST");
+        }
     }
     const int monitor = event.number("monitor", -1);
     if ((type == "stream" || type == "capability") && (monitor < 0 || monitor >= 3)) return;
@@ -478,6 +534,9 @@ void MainWindow::update_stream_summary() {
     stream_summary_.set_text(text.empty() ? "Waiting for the server to report capture and encoder details…" : text);
 }
 void MainWindow::clear_security() {
+    trusted_box_.set_visible(false);
+    while (auto* widget = trusted_box_.get_first_child()) trusted_box_.remove(*widget);
+    if (legacy_pairing_) legacy_pairing_->set_visible(!settings_.remember);
     reset_pairing_request(); pairing_open_ = false;
     pair_open_button_.set_label("Pair a headset"); pair_open_button_.set_sensitive(false);
     pair_status_.set_text("Start the server before pairing.");

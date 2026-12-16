@@ -78,6 +78,16 @@ void on_signal(int sig) {
 // Terminal-only runs retain manual fingerprint/token pairing.
 class PairingControl {
     std::shared_ptr<security::PairingGate> gate_;
+    std::shared_ptr<security::TrustedDevices> devices_;
+    app::Status* status_=nullptr;
+    void list_devices() {
+        if(!devices_ || !status_) return;
+        auto pins=devices_->peers();
+        if(!status_->emit("{\"type\":\"trusted_begin\",\"clients\":"+std::to_string(pins.size())+"}")) return;
+        for(const auto& pin:pins) {
+            if(!status_->emit("{\"type\":\"trusted_peer\",\"id\":"+app::quote(pin)+"}")) break;
+        }
+    }
     std::atomic<bool> running_{false};
     std::thread thread_;
     int fd_=-1;
@@ -88,14 +98,15 @@ class PairingControl {
         if(gate_) gate_->close();
         if(fd_>=0) ::close(fd_);
     }
-    bool start(int fd,int status_fd,std::shared_ptr<security::PairingGate> gate,std::string& error) {
+    bool start(int fd,int status_fd,std::shared_ptr<security::PairingGate> gate,
+               std::shared_ptr<security::TrustedDevices> devices,app::Status& status,std::string& error) {
         struct stat st{}; const int flags=::fcntl(fd,F_GETFL);
         if(fd==status_fd || flags<0 || (flags&O_ACCMODE)!=O_RDONLY || ::fstat(fd,&st)<0 ||
            !S_ISFIFO(st.st_mode) || st.st_uid!=::getuid() || (st.st_mode&0077)!=0 ||
            ::fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0 || ::fcntl(fd,F_SETFD,FD_CLOEXEC)<0) {
             error="Control fd must be a private read-only pipe"; return false;
         }
-        fd_=fd; gate_=std::move(gate); running_=true;
+        fd_=fd; gate_=std::move(gate); devices_=std::move(devices); status_=&status; running_=true;
         thread_=std::thread([this] {
             std::string pending;
             while(running_) {
@@ -109,7 +120,16 @@ class PairingControl {
                 for(ssize_t i=0;i<n;++i) {
                     const char c=bytes[i];
                     if(c=='\n') {
-                        if(pending=="PAIR_OPEN") gate_->arm();
+                        if(pending=="PAIR_OPEN") gate_->arm(devices_!=nullptr);
+                        else if(devices_ && pending=="PAIR_LIST") list_devices();
+                        else if(devices_ && pending.size()==76 && pending.starts_with("PAIR_REVOKE ")) {
+                            const auto pin=pending.substr(12);
+                            gate_->close();
+                            if(!devices_->revoke(pin)) {
+                                status_->emit("{\"type\":\"revoke_failed\"}");
+                                g_stop=1; // do not keep sharing on uncertain revocation
+                            } else list_devices();
+                        }
                         else if(pending=="PAIR_CLOSE") gate_->close();
                         else if(pending.size()==44 && (pending.starts_with("PAIR_ACCEPT ") || pending.starts_with("PAIR_REJECT "))) {
                             std::array<std::uint8_t,16> id{};
@@ -163,6 +183,8 @@ struct Options {
     int status_fd = -1;
     int control_fd = -1;
     bool validate_only = false;
+    std::string trust_dir;
+    bool initialize_trust = false;
 };
 
 // Wire-level channel ids (kept as bare constants; they only select which audio
@@ -188,6 +210,8 @@ void usage(const char* argv0) {
       "  --input / --no-input                 request remote control / view-only (default)\n"
       "  --status-fd <N>                      private JSON status and pairing pipe\n"
       "  --control-fd <N>                     private pairing approval pipe\n"
+      "  --remember-devices <directory>       require an existing private mTLS store (GUI control)\n"
+      "  --create-device-store <directory>    explicitly enroll on a new identity (GUI control)\n"
       "  --validate                          validate options without starting anything\n"
       "  --version / --help\n\n"
       "TLS control and authenticated encrypted media are mandatory. Start creates\n"
@@ -223,12 +247,17 @@ bool parse_args(int argc, char** argv, Options& o) {
             if (!o.listener) return false;
             o.discovery=false;
         }
+        else if(a=="--remember-devices" || a=="--create-device-store") {
+            if(!o.trust_dir.empty() || !str(o.trust_dir) || o.trust_dir.empty() || o.trust_dir.front()!='/') return false;
+            o.initialize_trust=a=="--create-device-store";
+        }
         else if(a=="--no-hw")o.hardware=false;
         else if(a=="--no-discovery")o.discovery=false;
         else if(a=="--input")o.input=true;
         else if(a=="--no-input")o.input=false;
         else {std::fprintf(stderr,"Unknown or incomplete option: %s\n",a.c_str());return false;}
     }
+    if(!o.trust_dir.empty() && (o.control_fd<0 || o.status_fd<0 || o.control_fd==o.status_fd)) return false;
     if(o.source!="test" && o.source!="portal" && o.source!="window" && o.source!="mutter")return false;
 #ifndef METASHARE_HAVE_PORTAL
     if(o.source=="portal" || o.source=="window" || o.source=="mutter"){std::fprintf(stderr,"Portal capture is not built in.\n");return false;}
@@ -464,16 +493,29 @@ int main(int argc, char** argv) {
     status.state("starting", "Initializing protected session");
     app::InstanceLock instance;
     if(!instance.acquire(status_err)){status.state("error",status_err);std::fprintf(stderr,"%s\n",status_err.c_str());return 1;}
-    auto credentials=security::ServerCredentials::create(status_err);
+    std::shared_ptr<security::TrustedDevices> devices;
+    if(!opt.trust_dir.empty()) {
+        devices=opt.initialize_trust ? security::TrustedDevices::create_new(opt.trust_dir) :
+                                      security::TrustedDevices::load(opt.trust_dir);
+        if(!devices) {
+            status.state("error","Cannot open remembered devices. Check the private store, then pair again.");
+            return 1;
+        }
+    }
+    auto credentials=devices ? security::ServerCredentials::remembering(devices,status_err) :
+                               security::ServerCredentials::create(status_err);
     if(!credentials){status.state("error","Unable to create TLS identity");std::fprintf(stderr,"TLS initialization failed: %s\n",status_err.c_str());return 1;}
-    if(!status.emit("{\"type\":\"security\",\"fingerprint\":"+app::quote(credentials->fingerprint())+
-                    ",\"pairing_code\":"+app::quote(credentials->pairing_code())+"}")){
+    const auto security_event=devices ?
+        "{\"type\":\"trusted_security\",\"fingerprint\":"+app::quote(devices->host_pin())+"}" :
+        "{\"type\":\"security\",\"fingerprint\":"+app::quote(credentials->fingerprint())+
+        ",\"pairing_code\":"+app::quote(credentials->pairing_code())+"}";
+    if(!status.emit(security_event)){
         std::fprintf(stderr,"Private status consumer unavailable; refusing to start without pairing information.\n");return 1;
     }
     auto pairing_gate=std::make_shared<security::PairingGate>([&status](const std::string& event) { return status.emit(event); });
     PairingControl pairing_control;
     if(opt.control_fd>=0) {
-        if(!pairing_control.start(opt.control_fd,opt.status_fd,pairing_gate,status_err)) {
+        if(!pairing_control.start(opt.control_fd,opt.status_fd,pairing_gate,devices,status,status_err)) {
             status.state("error",status_err); std::fprintf(stderr,"%s\n",status_err.c_str()); return 2;
         }
         credentials->set_pairing_gate(pairing_gate);
@@ -1024,6 +1066,6 @@ int main(int argc, char** argv) {
     for (auto& p : pipelines) p->running=false;
     pipelines.clear(); // stops networking and releases held input before source teardown
     if(g_failed || startup_failed){status.state("error","Capture, audio, encoder or network stopped unexpectedly; see diagnostic log");return 1;}
-    status.state("stopped", "Session ended; pairing credentials invalidated");
+    status.state("stopped", devices?"Session ended; remembered devices remain paired":"Session ended; pairing credentials invalidated");
     return 0;
 }

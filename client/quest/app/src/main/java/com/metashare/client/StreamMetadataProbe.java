@@ -25,11 +25,16 @@ final class StreamMetadataProbe {
     static { DEADLINE.setRemoveOnCancelPolicy(true); }
     private final Handler main = new Handler(Looper.getMainLooper());
     private final SocketFactory factory;
+    private final RememberedPeer remembered;
     private boolean cancelled, started, expired;
     private SocketShutdown closing;
     private Thread worker;
     StreamMetadataProbe() { this(SecureTransport::pinnedSocket); }
-    StreamMetadataProbe(SocketFactory factory) { this.factory = factory; }
+    StreamMetadataProbe(SocketFactory factory) { this.factory = factory; remembered = null; }
+    StreamMetadataProbe(RememberedPeer peer) {
+        remembered = java.util.Objects.requireNonNull(peer);
+        factory = peer::socket;
+    }
     synchronized void start(HostEndpoint endpoint, String pin, String token, Listener listener) {
         if (started || cancelled) return;
         started = true;
@@ -51,7 +56,8 @@ final class StreamMetadataProbe {
         Future<?> timeout = DEADLINE.schedule(this::expire, 6, TimeUnit.SECONDS);
         Future<InetAddress> lookup = null;
         try {
-            lookup = DNS.submit(() -> InetAddress.getByName(endpoint.host));
+            PeerRoute route = remembered == null ? PeerRoute.LAN : remembered.route;
+            lookup = DNS.submit(() -> route.resolve(endpoint.host));
             InetAddress address = lookup.get(1500, TimeUnit.MILLISECONDS);
             if (inactive()) return;
             // Serialize behind an old renderer's teardown and before its replacement.
@@ -63,8 +69,17 @@ final class StreamMetadataProbe {
                 if (inactive()) { closing.request(); return; }
             }
             socket.setTcpNoDelay(true); socket.setSoTimeout(1500);
+            route.bind(socket);
             socket.connect(new InetSocketAddress(address, endpoint.port), 1500); socket.startHandshake();
-            if (!inactive()) size = readMetadata(socket, token);
+            if (!inactive()) {
+                if (remembered == null) size = readMetadata(socket, token);
+                else {
+                    if (token != null) throw new IOException("Mixed pairing methods");
+                    socket.getOutputStream().write("TRUST2\n".getBytes(StandardCharsets.US_ASCII));
+                    socket.getOutputStream().flush();
+                    size = parseHello(new SecureTransport.LineReader(socket.getInputStream()).readLine());
+                }
+            }
         } catch (Exception ignored) {
             // A probe failure only chooses fallback bounds. Normal pinned streaming
             // still performs its own authentication and reports the precise failure.

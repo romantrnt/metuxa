@@ -60,7 +60,7 @@ bool parse_event(const std::string& line, Event& event) {
                     if (value && strlen(value) <= 1024) event.strings[key] = value;
                 }
             }
-            static const char* numbers[] = {"monitor", "width", "height", "fps", "bitrate", "input_available", "input_active", "audio_active", "port", "clients", "expires_seconds", "open"};
+            static const char* numbers[] = {"monitor", "width", "height", "fps", "bitrate", "input_available", "input_active", "audio_active", "port", "clients", "expires_seconds", "open", "remember"};
             for (const auto* key : numbers) {
                 auto* member = json_object_get_member(object, key);
                 if (!member || !JSON_NODE_HOLDS_VALUE(member)) continue;
@@ -123,6 +123,7 @@ Settings load_settings(const std::string& path, std::string& warning) {
     settings.height = integer("height", settings.height); settings.port = integer("port", settings.port);
     settings.audio = boolean("audio", settings.audio); settings.hardware = boolean("hardware", settings.hardware);
     settings.discovery = boolean("discovery", settings.discovery);
+    settings.remember = boolean("remember_devices", false);
     // Remote control is session consent, never silently restored on app launch.
     settings.remote_input = false;
     settings.normalize(); g_key_file_unref(file); return settings;
@@ -139,6 +140,7 @@ bool save_settings(const std::string& path, Settings s, std::string& error) {
     g_key_file_set_boolean(file, "stream", "audio", s.audio);
     g_key_file_set_boolean(file, "stream", "hardware", s.hardware);
     g_key_file_set_boolean(file, "stream", "discovery", s.discovery);
+    g_key_file_set_boolean(file, "stream", "remember_devices", s.remember);
     gsize size = 0; auto* data = g_key_file_to_data(file, &size, nullptr);
     GError* e = nullptr;
     bool ok = g_file_set_contents_full(path.c_str(), data, size,

@@ -1,0 +1,228 @@
+package com.metashare.client;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+/** One pair dialog, one comparison and no reusable code. Legacy token profiles
+ * never appear here. An address is a dial hint, not evidence of PC identity. */
+final class TrustedDevicesDialog {
+    interface Connect { void start(HostEndpoint endpoint, RememberedPeer peer); }
+    interface Status { void set(String message, boolean error); }
+    private final Activity owner;
+    private final Context app;
+    private final Connect connect;
+    private final Status status;
+    private final Runnable disconnect;
+    private long generation;
+    private AlertDialog dialog;
+    private Attempt attempt;
+
+    TrustedDevicesDialog(Activity owner, Connect connect, Status status, Runnable disconnect) {
+        this.owner = owner;
+        this.app = owner.getApplicationContext();
+        this.connect = connect;
+        this.status = status;
+        this.disconnect = disconnect;
+    }
+    static String label(String pin) { return "PC  " + pin.substring(0,4) + " " + pin.substring(4,8); }
+    private static SharedPreferences hints(Context app) {
+        return app.getSharedPreferences("metuxa_route_hints", Context.MODE_PRIVATE);
+    }
+    static void rememberAddress(Context app, String pin, HostEndpoint endpoint) {
+        hints(app).edit().putString(pin, endpoint.host).putInt(pin + ".port", endpoint.port).apply();
+    }
+    private HostEndpoint lastAddress(String pin) {
+        try {
+            SharedPreferences entries = hints(app);
+            return new HostEndpoint(entries.getString(pin, ""), entries.getInt(pin + ".port", 0));
+        } catch (ClassCastException | IllegalArgumentException e) { return null; }
+    }
+    private static void worker(Runnable action) {
+        Thread t = new Thread(action, "MetuxaTrustedDevice");
+        t.setDaemon(true); t.start();
+    }
+    private boolean active(long turn) {
+        return turn == generation && !owner.isFinishing() && !owner.isDestroyed();
+    }
+    void cancel() {
+        generation++;
+        if (attempt != null) { attempt.abort(); attempt = null; }
+        if (dialog != null) { dialog.dismiss(); dialog = null; }
+    }
+    private void present(AlertDialog next) {
+        if (dialog != null) dialog.dismiss();
+        dialog = next;
+        next.setOnCancelListener(d -> { if (dialog == next) cancel(); });
+        next.show();
+    }
+    void open(HostEndpoint current) {
+        cancel();
+        final long turn = generation;
+        present(new AlertDialog.Builder(owner).setTitle("Remembered PCs").setMessage("Checking this headset…")
+                .setNegativeButton("Cancel", (d,w) -> cancel()).create());
+        worker(() -> {
+            try {
+                List<String> devices = AndroidPeerKeys.hosts(app);
+                owner.runOnUiThread(() -> { if (active(turn)) list(devices, current); });
+            } catch (Exception e) { error(turn, "Could not read headset storage."); }
+        });
+    }
+    private void error(long turn, String message) {
+        owner.runOnUiThread(() -> {
+            if (active(turn)) { cancel(); status.set(message, true); }
+        });
+    }
+    private void list(List<String> devices, HostEndpoint current) {
+        ScrollView scroll = new ScrollView(owner);
+        LinearLayout page = QuestUi.column(owner); scroll.addView(page);
+        int p = QuestUi.dp(owner, 20);
+        page.setPadding(p,p,p,p);
+        page.addView(QuestUi.text(owner, "On your PC, turn on Remember headsets. Pair once, then connect without another code.",
+                14, QuestUi.color(owner, R.color.quest_muted)));
+        for (String pin : devices) {
+            QuestUi.space(page, 16);
+            HostEndpoint last = lastAddress(pin);
+            QuestUi.heading(page, label(pin));
+            if (last != null) {
+                Button use = QuestUi.button(owner, "Connect to " + last.key(), true);
+                page.addView(use); use.setOnClickListener(v -> choose(last, pin));
+            }
+            if (current != null && !current.equals(last)) {
+                Button update = QuestUi.button(owner, "Try current address: " + current.key(), false);
+                page.addView(update); update.setOnClickListener(v -> choose(current, pin));
+            }
+            if (last == null && current == null) page.addView(QuestUi.text(owner,
+                "Enter the current address on the connection screen first.", 14, QuestUi.color(owner, R.color.quest_muted)));
+            Button forget = QuestUi.button(owner, "Forget " + label(pin), false);
+            page.addView(forget); forget.setOnClickListener(v -> forget(pin));
+        }
+        QuestUi.space(page, 16);
+        if (current != null) {
+            Button pair = QuestUi.button(owner, "Remember this PC", devices.isEmpty());
+            page.addView(pair);
+            page.addView(QuestUi.text(owner, current.key() + "  ·  On the PC, choose Pair a headset.",
+                14, QuestUi.color(owner, R.color.quest_muted)));
+            pair.setOnClickListener(v -> choose(current, null));
+        } else page.addView(QuestUi.text(owner, "To pair, enter a PC address or choose Find nearby PCs first.",
+                14, QuestUi.color(owner, R.color.quest_muted)));
+        present(new AlertDialog.Builder(owner).setTitle("Remembered PCs").setView(scroll)
+                .setNegativeButton("Close", (d,w) -> cancel()).create());
+    }
+    private void choose(HostEndpoint endpoint, String pin) {
+        Runnable run = () -> {
+            cancel();
+            if (ConnectionCoordinator.INSTANCE.current() != null) disconnect.run();
+            if (pin == null) enroll(endpoint);
+            else connect.start(endpoint, new RememberedPeer(app, pin, PeerRoute.LAN));
+        };
+        if (ConnectionCoordinator.INSTANCE.current() == null) { run.run(); return; }
+        present(new AlertDialog.Builder(owner).setTitle("Replace the current connection?")
+                .setMessage("All screens will disconnect before contacting " + endpoint.key() + ".")
+                .setPositiveButton("Continue", (d,w) -> run.run()).setNegativeButton("Cancel", (d,w) -> cancel()).create());
+    }
+    private void forget(String pin) {
+        present(new AlertDialog.Builder(owner).setTitle("Forget " + label(pin) + "?")
+                .setMessage("Closes this PC's screens and deletes its headset key. Pair again to reconnect. You can also remove this headset on your PC.")
+                .setNegativeButton("Cancel", (d,w) -> cancel())
+                .setPositiveButton("Forget", (d,w) -> {
+                    cancel();
+                    final long turn = generation;
+                    ConnectionCoordinator.Connection live = ConnectionCoordinator.INSTANCE.current();
+                    if (live != null && live.remembered != null && pin.equals(live.pin)) disconnect.run();
+                    worker(() -> {
+                        try {
+                            AndroidPeerKeys.forget(app, pin);
+                            hints(app).edit().remove(pin).remove(pin + ".port").apply();
+                            owner.runOnUiThread(() -> { if (active(turn)) status.set("PC forgotten on this headset.", false); });
+                        } catch (Exception e) { error(turn, "Could not remove the headset key. Revoke access on the PC."); }
+                    });
+                }).create());
+    }
+    private void enroll(HostEndpoint endpoint) {
+        Attempt next = new Attempt(endpoint, generation);
+        attempt = next;
+        present(new AlertDialog.Builder(owner).setTitle("Remember this PC")
+                .setMessage("Connecting to " + endpoint.key() + "…")
+                .setNegativeButton("Cancel", (d,w) -> cancel()).setPositiveButton("Codes match", null).create());
+        Button yes = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        yes.setEnabled(false);
+        yes.setOnClickListener(v -> {
+            if (attempt != next || !active(next.turn)) return;
+            next.approved.complete(true); yes.setEnabled(false);
+            dialog.setMessage("Confirmed here. Waiting for the PC…");
+        });
+        worker(next::run);
+    }
+    private final class Attempt implements TrustedChannel.Confirmation {
+        final HostEndpoint endpoint;
+        final long turn;
+        final CompletableFuture<Boolean> approved = new CompletableFuture<>();
+        volatile boolean stopped, alreadyKnown;
+        volatile SocketShutdown socket;
+
+        Attempt(HostEndpoint endpoint, long turn) { this.endpoint = endpoint; this.turn = turn; }
+        void abort() {
+            stopped = true; approved.complete(false);
+            SocketShutdown active = socket;
+            if (active != null) active.request();
+        }
+        @Override public void checkHost(String pin) throws IOException {
+            if (AndroidPeerKeys.contains(app, pin)) {
+                alreadyKnown = true; throw new IOException("Already paired");
+            }
+        }
+        @Override public void show(String digits) {
+            owner.runOnUiThread(() -> {
+                if (attempt != this || !active(turn) || stopped) return;
+                dialog.setMessage(digits + "\n\nCompare every digit with the PC. Confirm on both screens only if they match.");
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            });
+        }
+        @Override public boolean await(long millis) throws IOException {
+            try { return approved.get(millis, TimeUnit.MILLISECONDS) && !stopped; }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Pairing cancelled", e); }
+            catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException e) {
+                throw new IOException("Pairing expired", e);
+            }
+        }
+        void run() {
+            String alias = null;
+            try {
+                if (stopped) return;
+                alias = AndroidPeerKeys.begin();
+                if (stopped) return;
+                InetSocketAddress remote = new InetSocketAddress(PeerRoute.LAN.resolve(endpoint.host), endpoint.port);
+                String pin = TrustedChannel.enroll(AndroidPeerKeys.byAlias(alias), remote, peer -> {
+                    socket = new SocketShutdown(peer, "MetuxaEnrollClose");
+                    if (stopped) throw new IOException("Pairing cancelled");
+                    PeerRoute.LAN.bind(peer);
+                }, this);
+                if (stopped) return;
+                AndroidPeerKeys.commit(app, pin, alias);
+                alias = null;
+                rememberAddress(app, pin, endpoint);
+                owner.runOnUiThread(() -> {
+                    if (attempt != this || !active(turn) || stopped) return;
+                    attempt = null; cancel();
+                    connect.start(endpoint, new RememberedPeer(app, pin, PeerRoute.LAN));
+                });
+            } catch (Exception failure) {
+                error(turn, alreadyKnown ? "PC already remembered. Choose its current address instead of pairing again." :
+                        "Could not remember this PC. Enable Remember headsets, open pairing and confirm the same code on both screens.");
+            } finally {
+                if (alias != null) try { AndroidPeerKeys.discard(alias); }
+                catch (Exception ignored) { /* A handle without its protected record cannot connect. */ }
+            }
+        }
+    }
+}

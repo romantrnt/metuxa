@@ -87,12 +87,35 @@ final class AndroidPeerKeys {
     static synchronized void discard(String alias) throws GeneralSecurityException,IOException {
         store().deleteEntry(checkedAlias(alias));
     }
+    static synchronized boolean contains(Context context,String host) throws IOException {
+        return record(context,host).getBaseFile().exists();
+    }
+    static synchronized java.util.List<String> hosts(Context context) throws IOException {
+        String[] entries=context.getNoBackupFilesDir().list();
+        if(entries==null) throw new IOException("Device list unavailable");
+        java.util.List<String> pins=new java.util.ArrayList<>();
+        for(String entry:entries) {
+            if(entry.startsWith(PREFIX) && entry.substring(PREFIX.length()).matches("[a-f0-9]{64}"))
+                pins.add(entry.substring(PREFIX.length()));
+        }
+        java.util.Collections.sort(pins);
+        return pins;
+    }
     /** Transport must be disconnected before calling. A corrupt or missing
      * identity is never regenerated. */
     static synchronized void forget(Context context,String host) throws GeneralSecurityException,IOException {
         AtomicFile old=record(context,host);
-        String alias=alias(context,host);
-        discard(alias);
+        // A missing or expired key must not make a dead PC permanent. Never
+        // delete a different functioning identity based on a corrupt record.
+        String[] fields=new String(old.readFully(),StandardCharsets.US_ASCII).split("\n",-1);
+        if(fields.length==3 && host.equals(fields[0]) &&
+                fields[1].matches("metuxa\\.trust\\.v2\\.[0-9a-f]{32}") && fields[2].matches("[a-f0-9]{64}")) {
+            KeyStore keystore=store();
+            java.security.cert.Certificate cert=keystore.getCertificate(fields[1]);
+            if(cert!=null && fields[2].equals(PairingCode.hex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(cert.getPublicKey().getEncoded())))) discard(fields[1]);
+        }
         old.delete();
+        if(old.getBaseFile().exists()) throw new IOException("Pairing not removed");
     }
 }

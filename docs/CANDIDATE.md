@@ -39,3 +39,18 @@ signature mismatch is a build failure, not permission to relax verification.
    as previous baseline, recompute final checksums (the signed APK has changed),
    and verify all files again after uploading to a draft. Promote only after the
    full acceptance matrix has passed, with exact-commit provenance.
+
+### AppImage runtime provenance
+
+The desktop application, media server, SquashFS and licenses are rebuilt from
+this commit. The small ELF Type 2 **loader** is reused from the official
+signed Metuxa v0.4.2 image because the Alpine 3.21 repository retired nine
+locked packages, including static zstd. This is not a fresh runtime rebuild.
+The original source, license files, Alpine recipes, checksums and dependency
+inventory are retained. The candidate verifier checks three pinned release
+assets, the original signed update manifest, ELF class/architecture, and
+the exact independent loader hash in sources.lock.json. Only the authenticated
+prefix before the SquashFS boundary is used, along with its package inventory
+for provenance. The old app and APK are never launched or bundled. RUNTIME.txt
+records the hashes and source; the same note is in the new AppImage. A changed
+runtime or a missing inventory fails the build rather than bypassing any check.
