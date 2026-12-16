@@ -78,13 +78,23 @@ public class ThemeRenderTest {
             try { AndroidPeerKeys.load(app, pin); fail("Malformed record cannot authorize a PC"); }
             catch (java.security.GeneralSecurityException expected) { /* no fallback */ }
             HostEndpoint previous = new HostEndpoint("192.0.2.1", 7878);
-            TrustedDevicesDialog.rememberAddress(app, pin, previous);
+            TrustedDevicesDialog.rememberAddress(app, pin, previous, PeerRoute.LAN);
+            android.content.SharedPreferences hints = app.getSharedPreferences("metuxa_route_hints",
+                    android.content.Context.MODE_PRIVATE);
+            hints.edit().putString(pin + ".vpn", "10.77.0.3").putInt(pin + ".vpn.port", 7980).commit();
+            try (UsbNetwork cable = new UsbNetwork(app)) {
+                TrustedDevicesDialog.rememberAddress(app, pin, new HostEndpoint("fe80::4", 7878), cable);
+            }
+            assertEquals(previous.host, hints.getString(pin, ""));
+            assertEquals("10.77.0.3", hints.getString(pin + ".vpn", ""));
             ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class,
                 new Intent(app, MainActivity.class).putExtra("manage", true)).create().start().resume().visible();
             View root = ((ViewGroup) controller.get().findViewById(android.R.id.content)).getChildAt(0);
             layout(root, 480, 900);
             Button trusted = find(root, "Remembered PCs", Button.class);
             assertNotNull(trusted); assertNotNull(find(root, "Saved PCs", Button.class));
+            assertNotNull(find(root, "USB cable", Button.class));
+            assertNotNull(find(root, "Internet · private VPN", Button.class));
             trusted.performClick();
             Button forget = null;
             for (int i=0; i<100 && forget==null; i++) {
@@ -93,7 +103,10 @@ public class ThemeRenderTest {
                 if (dialog != null) forget = find(dialog.getWindow().getDecorView(), "Forget PC  1a2b 3c4d", Button.class);
                 if (forget==null) Thread.sleep(10);
             }
-            assertNotNull( "Remembered identity, not address, shown", forget);
+            assertNotNull("Remembered identity, not address, shown", forget);
+            View chooser = ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView();
+            assertNotNull(find(chooser, "Connect to " + previous.key(), Button.class));
+            assertNull(find(chooser, "Connect to 10.77.0.3:7980", Button.class));
             assertNull(ConnectionCoordinator.INSTANCE.current());
             forget.performClick();
             AlertDialog ask = ShadowAlertDialog.getLatestAlertDialog();

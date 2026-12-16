@@ -54,6 +54,12 @@ as described in LATENCY.md. Do not label these results SteamVR or 6DoF.
 
 ## Internet over a private VPN
 
+The app still installs on API 32. This **optional profile** needs Android
+13 (API 33) or newer: [RouteInfo.getType](https://developer.android.com/reference/android/net/RouteInfo#getType())
+is required to distinguish unicast routes from explicit route exclusions.
+If route policy is unavailable, Metuxa refuses the VPN profile; there is
+no silent fallback to a Wi-Fi socket.
+
 This profile streams the same desktop panels through an **existing**
 point-to-point VPN. The owner can route directly between two devices, or
 through their own private VPN hub on a VPS when direct routing is unavailable.

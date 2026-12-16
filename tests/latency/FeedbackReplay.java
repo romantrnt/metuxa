@@ -139,7 +139,9 @@ public final class FeedbackReplay {
         StreamTimings t = new StreamTimings();
         t.submit(8, 2*MS, 4*MS);
         t.output(8, 5*MS, 13*MS, false);
-        t.rendered(8, 16*MS);
+        check(!t.rendered(8, 4*MS));
+        check(t.rendered(8, 16*MS));
+        check(!t.rendered(8, 17*MS));
         check(t.summary().contains("decoder_queue=2000/2000/2000(n=1)"));
         check(t.summary().contains("codec=1000/1000/1000(n=1)"));
         check(t.summary().contains("scheduled=8000/8000/8000(n=1)"));
@@ -147,7 +149,35 @@ public final class FeedbackReplay {
         t.submit(9, 4*MS, 5*MS);
         t.clearPending();
         t.output(9, 10*MS, 11*MS, false);
-        t.rendered(9, 15*MS);
+        check(!t.rendered(9, 15*MS));
+        // Independent timestamps, including a media arrival before the TCP
+        // reply and a Surface event delivered in a delayed callback batch.
+        for (StreamTimings.Startup.Path path : StreamTimings.Startup.Path.values()) {
+            long base = Long.MAX_VALUE - 2 * MS;
+            var join = new StreamTimings.Startup(path,base);
+            join.mark(StreamTimings.Startup.Event.RESOLVE,base - 4*MS);
+            join.mark(StreamTimings.Startup.Event.CONNECT,base + 3*MS);
+            join.mark(StreamTimings.Startup.Event.TLS,base + 4*MS);
+            join.mark(StreamTimings.Startup.Event.HELLO,base + 5*MS);
+            join.mark(StreamTimings.Startup.Event.READY,base + 6*MS);
+            join.mark(StreamTimings.Startup.Event.VIDEO,base + 7*MS);
+            join.mark(StreamTimings.Startup.Event.VIDEO,base + 11*MS);
+            join.mark(StreamTimings.Startup.Event.UNIT,base + 8*MS);
+            join.mark(StreamTimings.Startup.Event.OUTPUT,base + 9*MS);
+            join.mark(StreamTimings.Startup.Event.SURFACE,base + 10*MS);
+            check(join.report(false) == null);
+            join.mark(StreamTimings.Startup.Event.START,base + 12*MS);
+            check(("join_us path=" + path + " RESOLVE=- CONNECT=3000 TLS=4000 HELLO=5000 " +
+                   "READY=6000 START=12000 VIDEO=7000 UNIT=8000 OUTPUT=9000 SURFACE=10000")
+                   .equals(join.report(false)));
+            check(join.report(true) == null);
+            var early = new StreamTimings.Startup(path,base);
+            early.mark(StreamTimings.Startup.Event.START,base + MS);
+            check(early.report(false) == null);
+            check(early.report(true).endsWith("START=1000 VIDEO=- UNIT=- OUTPUT=- SURFACE=-"));
+            early.mark(StreamTimings.Startup.Event.SURFACE,base + 8*MS);
+            check(early.report(true) == null);
+        }
         check(t.summary().contains("to_surface=11000/11000/11000(n=1)"));
         System.err.println("Java timing & network classification: " + checks + " checks");
     }

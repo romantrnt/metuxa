@@ -5,6 +5,44 @@ import java.util.Arrays;
 /** Per-instance, single-owner rolling timings. Never retains media, endpoints,
  * input values, keyboard data or absolute wall-clock timestamps. */
 final class StreamTimings {
+    /** One per connection attempt. Independent event offsets, not a sum:
+     * authenticated RTP may arrive before the TCP START acknowledgement.
+     * No identifier, address, absolute timestamp, payload or PTS is exported. */
+    static final class Startup {
+        enum Path { LAN, USB, VPN, OTHER }
+        enum Event { RESOLVE, CONNECT, TLS, HELLO, READY, START, VIDEO, UNIT, OUTPUT, SURFACE }
+        private final long originNs;
+        private final Path route;
+        private final long[] offsetsUs = new long[Event.values().length];
+        private boolean reported;
+
+        Startup(Path route, long originNs) {
+            this.route = route;
+            this.originNs = originNs;
+            Arrays.fill(offsetsUs, -1);
+        }
+
+        synchronized void mark(Event event, long timeNs) {
+            long elapsedNs = timeNs - originNs;
+            if (reported || elapsedNs < 0 || offsetsUs[event.ordinal()] >= 0) return;
+            offsetsUs[event.ordinal()] = elapsedNs / 1000;
+        }
+
+        synchronized String report(boolean closing) {
+            if (reported || (!closing && (offsetsUs[Event.START.ordinal()] < 0 ||
+                    offsetsUs[Event.SURFACE.ordinal()] < 0))) return null;
+            reported = true;
+            StringBuilder out = new StringBuilder("join_us path=").append(route);
+            for (Event tag : Event.values()) {
+                long value = offsetsUs[tag.ordinal()];
+                out.append(' ').append(tag).append('=');
+                if (value >= 0) out.append(value);
+                else out.append('-');
+            }
+            return out.toString();
+        }
+    }
+
     static final class Window {
         private final long[] us = new long[128];
         private int next, count;
@@ -64,14 +102,16 @@ final class StreamTimings {
             }
         }
     }
-    void rendered(long pts, long renderedNs) {
+    boolean rendered(long pts, long renderedNs) {
         for (Frame f : pending) {
             if (f.active && f.decoded && f.pts == pts) {
+                if (renderedNs - f.decodedNs < 0) return false;
                 surface.addNs(renderedNs - f.decodedNs);
                 f.active = false;
-                return;
+                return true;
             }
         }
+        return false;
     }
     void clearPending() {
         for (Frame f : pending) f.active = false;

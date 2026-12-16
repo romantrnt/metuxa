@@ -1,5 +1,6 @@
 package com.metashare.client;
 
+import static com.metashare.client.StreamTimings.Startup;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -107,11 +108,15 @@ public final class StreamSession {
             int retry=0;
             while(running) {
                 explicitReconnect=false;
+                Startup join = new Startup(route == PeerRoute.LAN ? Startup.Path.LAN :
+                        route instanceof UsbNetwork ? Startup.Path.USB :
+                        route instanceof PrivateTunnel ? Startup.Path.VPN : Startup.Path.OTHER, System.nanoTime());
                 try {
                     postStatus("Connecting securely to "+host+"…");
                     InetAddress address=route.resolve(host);
+                    join.mark(Startup.Event.RESOLVE, System.nanoTime());
                     if(!running) break;
-                    negotiateAndRender(new InetSocketAddress(address,basePort+monitorIndex));
+                    negotiateAndRender(new InetSocketAddress(address,basePort+monitorIndex),join);
                     retry=0;
                 } catch(SSLHandshakeException securityFailure) {
                     if(running) postStatus(remembered==null ? "Server identity could not be verified. Check the fingerprint on the server and pair again." :
@@ -122,7 +127,10 @@ public final class StreamSession {
                     // HELLO payload. Error messages from peers are untrusted.
                     Log.w(TAG,"Secure session ended ("+failure.getClass().getSimpleName()+")");
                     if(running && settings.reconnect()) postStatus("Disconnected. Retrying the selected server…");
-                } finally { closeSignalingSocket(); }
+                } finally {
+                    closeSignalingSocket();
+                    reportJoin(join,true);
+                }
                 if(running && !settings.reconnect() && !explicitReconnect) {
                     postStatus("Connection closed. Choose Connect to try again."); running=false;
                 }
@@ -139,7 +147,11 @@ public final class StreamSession {
             synchronized(this) { if(worker==Thread.currentThread()) worker=null; }
         }
     }
-    private void negotiateAndRender(InetSocketAddress endpoint) throws Exception {
+    private static void reportJoin(Startup join,boolean closing) {
+        String report=join.report(closing);
+        if(report!=null) Log.i(TAG,report);
+    }
+    private void negotiateAndRender(InetSocketAddress endpoint,Startup join) throws Exception {
         VideoDecoder decoder=null;
         RenderSurface.Lease renderLease=null;
         AudioDecoder audioDecoder=null;
@@ -154,7 +166,10 @@ public final class StreamSession {
             if(!running) return;
             socket.setTcpNoDelay(true); socket.setSoTimeout(5000);
             route.bind(socket);
-            socket.connect(endpoint,3000); socket.startHandshake();
+            socket.connect(endpoint,3000);
+            join.mark(Startup.Event.CONNECT,System.nanoTime());
+            socket.startHandshake();
+            join.mark(Startup.Event.TLS,System.nanoTime());
             SecureTransport.LineReader sigIn=new SecureTransport.LineReader(socket.getInputStream());
             OutputStream sigOut=socket.getOutputStream();
             if(remembered==null) sendLine(sigOut,"AUTH "+pairingToken);
@@ -165,6 +180,7 @@ public final class StreamSession {
                     "PC declined access. Check sharing and remembered headsets on the PC.");
                 running=false; return;
             }
+            join.mark(Startup.Event.HELLO,System.nanoTime());
             JSONObject hello=new JSONObject(helloLine.substring(6));
             if(hello.getInt("version")!=5) throw new IOException("Unsupported secure protocol");
             final int monitorCount=hello.getInt("monitor_count");
@@ -203,7 +219,16 @@ public final class StreamSession {
             Surface surface=renderLease==null?null:renderLease.surface();
             if(surface==null || !surface.isValid()) throw new IOException("Render surface unavailable");
             decoder.init(surface,codec,width,height,new VideoDecoder.Listener() {
-                @Override public void onFirstFrameRendered() { postStatus(""); }
+                @Override public void onFirstFrameSubmitted() {
+                    join.mark(Startup.Event.OUTPUT, System.nanoTime());
+                    // Preserve the existing UX on codecs without render events.
+                    main.post(()->{ if(running && sessionActive.get()) listener.onStatus(""); });
+                }
+                @Override public void onFirstSurfaceFrame(long ns) {
+                    if(!sessionActive.get() || !running) return;
+                    join.mark(Startup.Event.SURFACE,ns);
+                    reportJoin(join,false);
+                }
                 @Override public void onFrameResolutionChanged(int w,int h) { main.post(()->{ if(sessionActive.get()) listener.onStreamSize(w,h); }); }
             });
             final VideoDecoder activeVideo=decoder;
@@ -213,10 +238,14 @@ public final class StreamSession {
             receiver.configureSecurity(endpoint.getAddress(),mediaPort,decryptor,encryptor);
             boolean feedbackV1 = video.optInt("feedback", 0) == 1;
             receiver.enableExtendedFeedback(feedbackV1);
+            receiver.observeStartup(join);
             decoder.setKeyframeRequester(receiver::requestKeyframe);
             receiver.start(0,route);
             sendLine(sigOut,"READY {\"port\":"+receiver.getLocalPort()+(feedbackV1 ? ",\"q\":1}" : "}"));
+            join.mark(Startup.Event.READY,System.nanoTime());
             if(!"START".equals(sigIn.readLine())) throw new IOException("Expected START");
+            join.mark(Startup.Event.START,System.nanoTime());
+            reportJoin(join,false);
             final SessionInputQueue.Session inputSession;
             synchronized(this) {
                 if(!running) return;

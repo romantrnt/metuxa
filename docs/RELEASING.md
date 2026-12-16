@@ -2,7 +2,7 @@
 
 ## Release gates
 
-1. Keep the tested rollback build and use a separate working branch.
+1. Keep the tested rollback build. From a clean checkout follow the [candidate checks](CANDIDATE.md). No remote backup or staging branch is required.
 2. Run native tests, Java core/theme regressions, Android lint, cross-language security tests and sanitizer tests. Inspect the UI. Keep test results in CI or local release artifacts.
 3. Build the AppImage with the pinned toolchains and source/license collection in [APPIMAGE.md](APPIMAGE.md).
 4. Build `:app:assembleRelease :app:lintRelease :app:testCore` with JDK 17 and Gradle 8.7. Sign only the non-debuggable release APK.
@@ -20,13 +20,13 @@ Release certificate SHA-256:
 5f5504991278b256e2f890c9b81f6fe5979c978225f24827000bd79c4e6cfdc7
 ```
 
-With an existing private identity, sign a built APK:
+For 0.5.0 prefer the offline paired-artifact verifier above: it checks identity both before and after signing. The underlying Android-only helper, for a locally built APK, is:
 
 ```sh
 ANDROID_HOME=/path/to/android-sdk \
   scripts/sign-android-release.sh \
   client/quest/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk \
-  dist/metuxa-0.4.2-arm64-v8a.apk
+  dist/metuxa-0.5.0-arm64-v8a.apk
 ```
 
 The helper expects `metuxa-release.p12` and `keystore.password` under `METUXA_SIGNING_DIR` (default: `$HOME/.local/share/metuxa/signing`). It uses alias `metuxa-release`; it does not create a key, print its password, install an APK or publish a release. Keep the private directory at mode 0700 and its files at 0600. Back up both key and password together in encrypted offline storage. Losing the identity prevents ordinary updates to released APKs. Do not copy it into Git, CI artifacts, release sources, screenshots or support logs.

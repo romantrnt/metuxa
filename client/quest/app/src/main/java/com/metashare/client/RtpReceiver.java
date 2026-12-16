@@ -89,13 +89,30 @@ public final class RtpReceiver {
     private boolean extendedFeedback, configured;
     private final StreamTimings.Window reorderHold = new StreamTimings.Window();
 
+    private StreamTimings.Startup firstPacket;
+    private StreamTimings.Startup firstUnit;
+
+    void observeStartup(StreamTimings.Startup timing) {
+        if (running) throw new IllegalStateException("Startup observer requires an idle receiver");
+        firstPacket = firstUnit = timing;
+    }
+
     void enableExtendedFeedback(boolean supported) {
         if (running) throw new IllegalStateException("Cannot switch feedback midstream");
         extendedFeedback = supported;
     }
 
     public RtpReceiver(VideoSink videoSink, AudioSink audioSink) {
-        this.videoSink = (data,pts,keyframe)-> { synchronized(sinkLock) { if(running) videoSink.onFrame(data,pts,keyframe); } };
+        this.videoSink = (data,pts,keyframe)-> {
+            synchronized (sinkLock) {
+                if (!running) return;
+                if (firstUnit != null) {
+                    firstUnit.mark(StreamTimings.Startup.Event.UNIT, System.nanoTime());
+                    firstUnit = null;
+                }
+                videoSink.onFrame(data,pts,keyframe);
+            }
+        };
         this.audioSink = audioSink==null ? null : (data,offset,length,pts)-> { synchronized(sinkLock) { if(running) audioSink.onOpusPacket(data,offset,length,pts); } };
     }
 
@@ -296,6 +313,10 @@ public final class RtpReceiver {
             if (payloadLen <= 0) continue;
 
             if (ssrc == videoSsrc && pt == videoPt) {
+                if (firstPacket != null) {
+                    firstPacket.mark(StreamTimings.Startup.Event.VIDEO, receivedNs);
+                    firstPacket = null;
+                }
                 // Unwrap the 16-bit seq into the extended sequence space,
                 // interpreting it as the closest value to the highest seen
                 // (handles both reordering and wrap).

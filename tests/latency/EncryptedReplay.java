@@ -52,6 +52,8 @@ public final class EncryptedReplay {
             RtpReceiver r = new RtpReceiver((au, pts, idr) -> frames.add(au[au.length-1] & 255), null);
             r.configure(VIDEO,96,"h264",90000,AUDIO,111,48000);
             r.enableExtendedFeedback(extended);
+            StreamTimings.Startup join = new StreamTimings.Startup(StreamTimings.Startup.Path.LAN, System.nanoTime());
+            r.observeStartup(join);
             r.configureSecurity(InetAddress.getLoopbackAddress(),wire.getLocalPort(),
                     new SecureTransport.MediaCipher(media, mediaIv, 1),
                     new SecureTransport.MediaCipher(reports, reportsIv, 2));
@@ -105,6 +107,12 @@ public final class EncryptedReplay {
                 check(Integer.valueOf(1).equals(frames.poll(1,TimeUnit.SECONDS)), "one true repair");
                 check(Integer.valueOf(2).equals(frames.poll(1,TimeUnit.SECONDS)), "protected sequence progresses");
                 check(frames.isEmpty(), "no duplicate, cross-stream or stale replay");
+                check(join.report(false) == null, "UDP alone must not claim a surface");
+                String timing = join.report(true);
+                check(timing.matches("join_us path=LAN RESOLVE=- CONNECT=- TLS=- HELLO=- READY=- START=- " +
+                                "VIDEO=[0-9]+ UNIT=[0-9]+ OUTPUT=- SURFACE=-"),
+                        "receiver reports only authenticated video packet and complete access unit");
+                check(join.report(true) == null, "a closed observer cannot repeat or contaminate the retry");
                 return tx.seal(frame(3, 7500, true));
             } finally { r.stop(); }
         }

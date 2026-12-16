@@ -18,6 +18,35 @@ bytes from the same inputs, not reproducibility of a full network rebuild.
 A retired dependency, missing source, runtime hash drift, bad smoke test or
 signature mismatch is a build failure, not permission to relax verification.
 
+## Check the exact pair offline
+
+The push workflow builds on main and release staging branches. A manual run
+on main can reproduce the candidates. There is no dependency on retaining a
+staging branch, no signing job and no publication token. Download both
+platform ZIPs from one green run. The Linux UI ZIP is separate. Obtain the
+**outer ZIP SHA-256** for each artifact from that same Actions run. Do not
+substitute the file hashes inside the ZIPs.
+
+From an unmodified checkout at the exact source commit, on a trusted
+machine with Python 3.10+, Git, JDK 17 and Android build-tools 34.0.0:
+
+```sh
+python3 -B scripts/prepare-release.py "$SOURCE_SHA" \
+  --android "$ANDROID_ZIP" --android-sha256 "$ANDROID_ZIP_SHA256" \
+  --linux "$LINUX_ZIP" --linux-sha256 "$LINUX_ZIP_SHA256"
+```
+
+This does not sign, install, publish or launch the downloaded binaries.
+It checks the archives, identity, original runtime prefix, repository
+source tar, notices, dependency recipes, hashes and locked sources.
+An isolated release owner can repeat the same command with the additional
+argument `--sign-into /absolute/new/staging-directory` after reviewing the
+checkout. Signing is refused on CI or under root. Use the existing 0.4.2
+identity with the permissions described in [RELEASING](RELEASING.md).
+The APK changes during signing. The new checksum file covers the verified
+binary pair and supporting materials; finish the signed update manifest
+and final checksums only after hardware tests.
+
 ## Promotion remains manual
 
 1. Require green checks, matching source IDs, updated screenshots, a full source

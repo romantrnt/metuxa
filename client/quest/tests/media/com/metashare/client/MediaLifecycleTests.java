@@ -17,7 +17,7 @@ public final class MediaLifecycleTests {
     private static MediaCodec latest(){return MediaCodec.instances.get(MediaCodec.instances.size()-1);}
     private static void idle(MediaCodec codec)throws Exception{CountDownLatch done=new CountDownLatch(1);check(codec.handler.post(done::countDown),"Callback handler accepts checkpoint");await(done);}
     private static VideoDecoder video(Surface surface,AtomicInteger notifications)throws Exception{
-        VideoDecoder decoder=new VideoDecoder();decoder.init(surface,"h265",1920,1080,new VideoDecoder.Listener(){public void onFirstFrameRendered(){notifications.incrementAndGet();}public void onFrameResolutionChanged(int w,int h){notifications.incrementAndGet();}});return decoder;
+        VideoDecoder decoder=new VideoDecoder();decoder.init(surface,"h265",1920,1080,new VideoDecoder.Listener(){public void onFirstFrameSubmitted(){notifications.incrementAndGet();}public void onFrameResolutionChanged(int w,int h){notifications.incrementAndGet();}});return decoder;
     }
     private static void lateCallbacks(MediaCodec codec){
         codec.callback.onInputBufferAvailable(codec,0);
@@ -71,9 +71,47 @@ public final class MediaLifecycleTests {
     }
     private static void callbackThreadClose()throws Exception{
         VideoDecoder decoder=new VideoDecoder();CountDownLatch closed=new CountDownLatch(1);
-        decoder.init(new Surface(),"h264",100,100,new VideoDecoder.Listener(){public void onFirstFrameRendered(){decoder.release();closed.countDown();}public void onFrameResolutionChanged(int w,int h){}});
+        decoder.init(new Surface(),"h264",100,100,new VideoDecoder.Listener(){public void onFirstFrameSubmitted(){decoder.release();closed.countDown();}public void onFrameResolutionChanged(int w,int h){}});
         MediaCodec codec=latest();codec.handler.post(()->codec.callback.onOutputBufferAvailable(codec,0,new MediaCodec.BufferInfo()));await(closed);
         check(codec.released,"Release on callback thread does not deadlock");decoder.release();
+    }
+    private static void presentationIsNotSubmission() throws Exception {
+        var decoder = new VideoDecoder();
+        var submitted = new AtomicInteger();
+        var frames = new AtomicInteger();
+        var renderedAt = new java.util.concurrent.atomic.AtomicLong();
+        decoder.init(new Surface(), "h264", 100, 100, new VideoDecoder.Listener() {
+            public void onFirstFrameSubmitted() { submitted.incrementAndGet(); }
+            public void onFirstSurfaceFrame(long ns) { renderedAt.set(ns); frames.incrementAndGet(); }
+            public void onFrameResolutionChanged(int w,int h) {}
+        });
+        MediaCodec codec = latest();
+        try {
+            decoder.feed(new byte[]{0,0,0,1,0x65,1}, 55, true);
+            codec.handler.post(()->codec.callback.onInputBufferAvailable(codec,0));
+            idle(codec);
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            info.presentationTimeUs=55;
+            info.size=6;
+            codec.handler.post(()->codec.callback.onOutputBufferAvailable(codec,0,info));
+            idle(codec);
+            check(submitted.get()==1 && frames.get()==0, "Output alone is not a displayed frame");
+            long when = System.nanoTime();
+            codec.handler.post(()->{
+                codec.rendered.onFrameRendered(codec,Long.MAX_VALUE,when);
+                codec.rendered.onFrameRendered(codec,56,when);
+            });
+            idle(codec);
+            check(frames.get()==0, "Unmatched timestamps ignored");
+            codec.handler.post(()->{
+                codec.rendered.onFrameRendered(codec,55,when);
+                codec.rendered.onFrameRendered(codec,55,when+1000);
+            });
+            idle(codec);
+            check(frames.get()==1 && renderedAt.get()==when, "Use Surface timestamp, not callback arrival");
+        } finally { decoder.release(); }
+        codec.rendered.onFrameRendered(codec,55,System.nanoTime());
+        check(frames.get()==1, "No stale Surface callback after release");
     }
     private static void audioOwnership()throws Exception{
         AudioDecoder decoder=new AudioDecoder();decoder.init(48000,2);MediaCodec codec=latest();AudioTrack track=AudioTrack.latest;
@@ -108,7 +146,7 @@ public final class MediaLifecycleTests {
         failing.await();failing.await();check(failedCalls.get()==1,"IOException still completes shutdown barrier");
     }
     public static void main(String[] args)throws Exception{
-        releaseRecoveryRace();deferredRecovery();partialInitialization();closeDuringInitialization();surfaceDuringInitialization();callbackThreadClose();audioOwnership();monitorReplacement();asynchronousSocketShutdown();
+        releaseRecoveryRace();deferredRecovery();partialInitialization();closeDuringInitialization();surfaceDuringInitialization();callbackThreadClose();presentationIsNotSubmission();audioOwnership();monitorReplacement();asynchronousSocketShutdown();
         check(Looper.failure==null,"No fake Android ownership violations");System.out.println("metuxa media lifecycle: "+checks+" checks passed (fake Android, not hardware)");
     }
 }

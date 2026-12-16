@@ -27,3 +27,36 @@ Host measurements use a monotonic clock. `capture_seq` counts deliveries from th
 Inspect queue age, send span, retransmissions, RTT and drops per monitor. An SR/RR RTT estimate is not either one-way delay. The receiver records codec queue delay, codec time, scheduled presentation target and the Android surface callback as separate observations. A [rendered Surface](https://developer.android.com/reference/android/media/MediaCodec.OnFrameRenderedListener) is not lens scanout. Do not sum p95s or subtract times from different devices. Never publish raw status-pipe output, private frames or connection credentials.
 
 Run `sh tests/latency/run.sh` for deterministic checks. These tests do not launch the marker panel or capture the desktop.
+
+## First picture after connecting
+
+A Quest stream reports one `join_us` line per connection attempt. Each
+value is a microsecond offset from the **same local attempt start**, not
+a duration to add to another field. No host, IP, code, key, device ID or
+absolute clock is recorded. The path is the explicitly chosen connection
+profile, not a hardware or network quality assertion.
+
+| Field | Event |
+| --- | --- |
+| RESOLVE, CONNECT | Endpoint resolved, then TCP established |
+| TLS, HELLO | Handshake finished, then HELLO received |
+| READY, START | Receiver bound and READY sent, then START received |
+| VIDEO, UNIT | First authenticated video RTP received, first complete access unit assembled |
+| OUTPUT | First non-dropped output buffer returned to the Surface |
+| SURFACE | First matched Android Surface presentation timestamp, not callback delivery or photons |
+
+UDP can beat TCP START, and the first RTP packet need not belong to the
+first displayed picture. Never clamp these into an artificial sequence.
+A dash means not measured, including cancellation or missing Surface
+notifications. Track the count of incomplete attempts separately; treating
+them as zero hides connection failures. Compare cold launch versus retries
+on the same hardware and monitor count. Use the optical test for the final
+source-to-headset measurement.
+
+For each fixed test matrix cell (build, codec, refresh, panel count, cold
+or reconnect), feed just the lines beginning with `join_us` to
+`python3 -B tests/latency/joins.py < join-lines.txt`. No other logcat data
+is accepted. The tool prints attempts, incomplete count, and per-route
+p50/p95/p99 microsecond offsets with individual sample counts. Keep a
+single panel per trial if measuring one connection. Three panels make
+three attempts; they are not three independent headset launches.

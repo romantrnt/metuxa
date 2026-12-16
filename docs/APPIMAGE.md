@@ -1,8 +1,10 @@
 # Linux AppImage build and compatibility
 
+These commands target the 0.5.0 source candidate. See [the release page](https://github.com/romantrnt/metuxa/releases/latest) for what is actually available.
+
 ## Contents and requirements
 
-`metuxa-0.4.2-x86_64.AppImage` contains the GTK control application, server, Tux artwork, runtime libraries, GTK icon/schema data, SVG loader, PipeWire client modules/SPA plugins and full license inventories. It does not install a service, change system packages or share the desktop until explicitly started.
+`metuxa-0.5.0-x86_64.AppImage` contains the GTK control application, server, Tux artwork, runtime libraries, GTK icon/schema data, SVG loader, PipeWire client modules/SPA plugins and full license inventories. It does not install a service, change system packages or share the desktop until explicitly started.
 
 Requires **x86_64 Linux with glibc 2.39 or newer**. The build uses Ubuntu 24.04; Ubuntu 22.04 and older are not supported.
 
@@ -13,68 +15,60 @@ The GUI defaults to GTK's Cairo renderer to avoid depending on a particular host
 ## Usage
 
 ```sh
-chmod +x metuxa-0.4.2-x86_64.AppImage
-./metuxa-0.4.2-x86_64.AppImage                   # Control panel
-./metuxa-0.4.2-x86_64.AppImage --help            # CLI options; no capture
-./metuxa-0.4.2-x86_64.AppImage --validate        # No capture/network/input
-./metuxa-0.4.2-x86_64.AppImage --server --help   # Explicit server dispatch
+chmod +x metuxa-0.5.0-x86_64.AppImage
+./metuxa-0.5.0-x86_64.AppImage                   # Control panel
+./metuxa-0.5.0-x86_64.AppImage --help            # CLI options; no capture
+./metuxa-0.5.0-x86_64.AppImage --validate        # No capture/network/input
+./metuxa-0.5.0-x86_64.AppImage --server --help   # Explicit server dispatch
 ```
 
 If FUSE is unavailable, use `--appimage-extract-and-run` before the application options. No FUSE helper or device is installed by metuxa. Manual extraction is also supported by the standard `--appimage-extract` runtime option. An AppImage is a packaging format, not a security sandbox.
 
 ## Source and license assets
 
-Always distribute both `metuxa-0.4.2-source.tar.gz` and `metuxa-0.4.2-dependency-sources.tar.gz` with the binary. The first is a Git archive of the exact published source revision. The second holds original dependency archives, distribution patches/build recipes and checksums. The GPL-enabled server's combined distribution is GPL-3.0-or-later; original project source retains its MIT notice. See [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
+Always distribute both `metuxa-0.5.0-source.tar.gz` and `metuxa-0.5.0-dependency-sources.tar.gz` with the binary. The first is a Git archive of the exact published source revision. The second holds original dependency archives, distribution patches/build recipes and checksums. The GPL-enabled server's combined distribution is GPL-3.0-or-later; original project source retains its MIT notice. See [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
 
 Inside the AppImage, `usr/share/metuxa/` contains:
 
 - `ubuntu-packages.json`: actual Ubuntu binary/source package correspondence.
 - `bundled-files.json` and `FILES.sha256`: dependency origins and final file hashes.
-- `sources.lock.json`: pinned upstream commits and the actual rebuilt runtime hash.
+- `sources.lock.json`: pinned upstream commits and the pinned loader hash.
 - `ubuntu-build-packages.lock`, `alpine-build-packages.lock`: exact build-environment packages.
 - `application-source.sha256`: application source inputs for comparison with the Git source archive.
 - `SOURCE-INDEX.json`: hashes and sizes of the dependency source files.
 
-Full license texts are included, including referenced Debian common licenses and the separately linked static runtime libraries. NVIDIA headers are MIT; proprietary GPU drivers are not bundled. The runtime is locally rebuilt from official AppImage source, not represented as an upstream-signed executable.
+Full license texts are included, including referenced Debian common licenses and the separately linked static runtime libraries. NVIDIA headers are MIT; proprietary GPU drivers are not bundled. The 0.5.0 candidate reuses **only the ELF loader prefix** from the verified 0.4.2 AppImage. Its exact SHA-256 matches the original locally built loader in the lock, not an upstream-signed executable. See `runtime-provenance.txt` inside the image, `RUNTIME.txt` alongside it and [the provenance checks](CANDIDATE.md#appimage-runtime-provenance).
 
 ## Repeatable build recipe
 
-Requirements on the build host: existing Podman, Git, Python 3, curl, gzip, tar and sufficient disk space. Use containers only; do not install build dependencies on the desktop. Approximately 3–4 GiB of local build workspace plus container storage is sufficient for this configuration. The supported build host is Linux x86_64.
-
-The recipes pin upstream source commits, archive checksums, container images and exact distribution package versions. Stable APT/APK repositories can retire old versions; the recipe fails rather than silently choosing newer packages. The distributed source archives and package patches remain available for rebuilding even if that happens.
-
-From the repository root:
+Use an isolated x86-64 Linux builder with rootless Podman, Git, Python 3.10+,
+curl, gzip, tar, a JDK 17, FFmpeg, iproute2, Python cryptography, squashfs-tools
+and enough space for source archives plus the container and two assemblies.
+The job uses a pinned Ubuntu base, its signed archival package snapshot and
+exact source hashes. Retired Alpine packages are **not** resolved to newer
+versions. Stop on any provenance failure.
 
 ```sh
-export WORK="$PWD/.release-work"
-mkdir -p "$WORK"
-python3 scripts/appimage/fetch-sources.py
-python3 scripts/appimage/fetch-runtime-sources.py
-podman build -t localhost/metuxa-appimage-toolchain:ubuntu24.04 scripts/appimage
-
-# The source tree is read-only; only the release workspace is writable.
-podman run --rm -v "$PWD:/source:ro" -v "$WORK:/work:rw" \
-  localhost/metuxa-appimage-toolchain:ubuntu24.04 bash -c '
-    bash /source/scripts/appimage/build-dependencies.sh
-    bash /source/scripts/appimage/build-fontconfig.sh
-    bash /source/scripts/appimage/build-application.sh
-    python3 /source/scripts/appimage/collect-appdir.py
-    python3 /source/scripts/appimage/collect-sources.py
-    dpkg-query -W > /work/ubuntu-packages.tsv
-  '
-
-podman run --rm -v "$PWD:/source:ro" -v "$WORK:/work:rw" \
-  docker.io/library/alpine@sha256:2d8a11041a92082ba21e364dec73559ce44f1de69b60fa68315f6d3774e59117 \
-  sh -c 'apk add --no-cache bash=5.2.37-r0 && bash /source/scripts/appimage/build-runtime.sh'
-
-python3 scripts/appimage/finalize-appdir.py
-podman run --rm --network=none -v "$PWD:/source:ro" -v "$WORK:/work:rw" \
-  localhost/metuxa-appimage-toolchain:ubuntu24.04 \
-  bash /source/scripts/appimage/pack.sh /work/metuxa-0.4.2-x86_64.AppImage
-scripts/appimage/package-dependency-sources.sh "$PWD/dist/metuxa-0.4.2-dependency-sources.tar.gz"
+export REVISION="$(git rev-parse HEAD)"
+destination="$(mktemp -d)/linux"
+bash scripts/build-candidate.sh appimage "$REVISION" "$destination"
+python3 -B scripts/test-candidate.py --linux "$destination" "$REVISION"
+(cd "$destination" && sha256sum --check --strict SHA256SUMS)
 ```
 
-For a clean collection retry, remove only the generated `.release-work/AppDir`, rerun `meson install --no-rebuild` with `DESTDIR=/work/AppDir` inside the builder, then rerun the collector. Do not collect over a stale AppDir. Packaging refuses to overwrite existing output files. If a rebuilt runtime differs from the recorded hash, inspect the changed inputs and audit it before updating the lock; do not disable verification.
+The committed files are exported to a temporary build tree; no private
+settings, untracked files or signing keys are copied. Two assemblies from
+identical inputs must match byte-for-byte. This does not assert bit-for-bit
+reproducibility across fresh dependency builds. The packaged server is
+checked through AppRun, not a host FFmpeg installation, and its synthetic
+stream test runs inside a loopback-only network namespace.
+
+### Optional independent loader rebuild
+
+The retained `scripts/appimage/build-runtime.sh` is for a toolchain that
+already has the locked historical packages. It is not the active candidate
+path. If the loader changes, review the source, build recipe and output
+before intentionally updating the lock. Never remove verification.
 
 `build-runtime.sh` preserves the upstream runtime implementation and FUSE patch. Its build-only change disables installing setuid helpers, service scripts or device nodes. The runtime's static source closure includes libfuse, squashfuse, musl, mimalloc, zstd and zlib; Alpine package patches are retained in the exact `aports` snapshot. Fontconfig's small relocation patch and its exact Ubuntu source are included as well.
 

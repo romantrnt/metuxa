@@ -52,11 +52,43 @@ Use a test desktop and headset you are ready to interrupt. Keep the previous rel
 - Run twenty connect/disconnect cycles, sleep/wake, surface recreation, Wi-Fi loss and server restart. Returning to settings or receiving another launcher intent must not abandon the active session or revive a stale one.
 - Close the Linux controller while running and terminate during pairing. No orphan stream may survive. Diagnostic export must exclude pairing details, typed text, coordinates, frames and audio.
 
+## 0.5.0 connection acceptance
+
+- Save the run SHA, publicly verifiable certificate digest, build checksums,
+  desktop environment, headset OS/API, local refresh rate, codec and panel
+  count. Do not record pairing codes, raw endpoints, screen contents or keys.
+- First compare digits on both displays. Reject a mismatch. Accept a fresh
+  pair, restart both apps, then select the saved identity from a different
+  DHCP address. Remote control still needs separate local consent. Revoke
+  during streaming, confirm input release and denial on reconnect. Delete
+  or replace a test identity only on a disposable profile; require fresh
+  consent. See [pairing](TRUST.md).
+- Compare one and three panels using [the same measurement plan](LATENCY.md).
+  Test LAN with and without congestion. On supported Quest firmware, verify
+  USB NCM with Wi-Fi still enabled. Record the first authenticated frame and
+  Surface callback, unplug, verify idle sockets and input release, then
+  reselect USB after replug. No ADB tunnel or silent LAN fallback.
+- For a separately configured [private VPN](ROUTING.md), compare direct
+  and owner-routed paths. Confirm the selected interface, test exclusions,
+  VPN loss and restart. API 32 must reject only that profile with a clear
+  explanation. No Metuxa port should be exposed on a public interface.
+- For [PC VR](PCVR.md) check installation detection, cancellation and launch
+  of the correct external app. Record tracking, controls, refresh and headset
+  game behavior independently from desktop-stream tests. A successful
+  dashboard launch is **not** evidence that VR gameplay worked.
+
 ## Installation and updates
+
+- Check the paired artifacts first using [the candidate verifier](CANDIDATE.md).
+  Use the existing signing identity on an owner-controlled machine. Test a
+  fresh 0.5.0/code 8 install on a clean test profile, then **separately**
+  upgrade a 0.4.2/code 7 installation with saved preferences in place.
+  Confirm no newly trusted key appears from old settings or saved profiles.
+  Never use a debug key as an upgrade test or uninstall to hide a mismatch.
 
 - For 0.4.2/code 7, manually install the official `io.github.romantrnt.metuxa` APK alongside `dev.metuxa.quest`. Confirm the existing release signer is unchanged, both apps remain installed and the old app's data stays intact. The new app must start with fresh settings, saved PCs and installer permission; pair explicitly there. Do not uninstall, copy encrypted tokens or clear the old app's data as part of this test.
 - Verify the older app rejects the new package before installation through its updater. In the new app, test future same-package updates with the release signer, preserving settings. A different package or signer must remain rejected.
-- Android package metadata and resolved launcher label must read **metuxa 🐧**, without a version. The launcher header, Settings and About must show 0.4.2. Check the three-dot menu on the launcher and monitor panels, Settings/About, Close/Back, narrow panels and large text. Record the Horizon library and outer title separately because the shell may cache them.
+- Android package metadata and resolved launcher label must read **metuxa 🐧**, without a version. The launcher header, Settings and About must show 0.5.0 on this candidate. Check the three-dot menu on the launcher and monitor panels, Settings/About, Close/Back, narrow panels and large text. Record the Horizon library and outer title separately because the shell may cache them.
 
 - Select manual update checks, then enable scheduled checks and optional automatic downloads. A downloaded release must never install by itself, and an installer prompt must not interrupt active streaming.
 - Use the in-app updater for a same-package signed update: check, download cancellation/retry, permission denial, Android confirmation cancellation, installation, insufficient storage and process death. Settings must survive. Changed signers, modified assets and older releases must be rejected.

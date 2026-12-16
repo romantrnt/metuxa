@@ -132,6 +132,10 @@ public final class MainActivity extends Activity {
         Button internet = QuestUi.button(this, "Internet · private VPN", false);
         connection.addView(internet);
         internet.setOnClickListener(v -> {
+            if (android.os.Build.VERSION.SDK_INT < 33) {
+                showStatus("Private VPN needs Android 13 or newer. You can still use a local connection.", true);
+                return;
+            }
             HostEndpoint address = null;
             String input = host.getText().toString().trim();
             if (!input.isEmpty()) {

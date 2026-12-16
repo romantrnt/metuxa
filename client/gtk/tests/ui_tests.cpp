@@ -99,12 +99,12 @@ struct ControlUiTest {
         case 0:
             if (w.system_appearance_->dark() != true) return false;
             check(w.preferences_.theme == "system" && dark(), "System reads dark portal preference at startup");
-            check(snapshot("system-dark"), "System dark screenshot");
+            if (!snapshot("system-dark")) return false;
             portal.change(2); ++theme_step; return false;
         case 1:
             if (w.system_appearance_->dark() != false) return false;
             check(!dark(), "System changes to light without restarting");
-            check(snapshot("system-light"), "System light screenshot");
+            if (!snapshot("system-light")) return false;
             w.theme_.set_selected(1); check(dark(), "explicit Dark");
             w.theme_.set_selected(0); check(!dark(), "Dark to System uses current light desktop");
             w.theme_.set_selected(3);
@@ -126,7 +126,7 @@ struct ControlUiTest {
             w.theme_.set_selected(0); check(dark(), "Light to System uses latest dark desktop");
             w.open_preferences(); ++theme_step; return false;
         case 5:
-            check(snapshot("settings-system-dark", &w.preferences_window_), "System settings screenshot");
+            if (!snapshot("settings-system-dark", &w.preferences_window_)) return false;
             w.preferences_window_.close();
             w.stack_.set_visible_child("stream");
             w.theme_.set_selected(1); portal.change(0); ++theme_step; return false;
@@ -144,20 +144,38 @@ struct ControlUiTest {
     }
     bool finished() const { return step == 9 && !w.server_.running() && w.code_.empty() && w.pin_.empty(); }
     int step = 0, ticks = 0;
+    int pending_frames = 0;
     bool snapshot(const char* name, Gtk::Widget* target = nullptr) {
         auto& window = target ? *target : static_cast<Gtk::Widget&>(w);
         const char* directory = g_getenv("METUXA_TEST_SCREENSHOTS");
         if (!directory) return true;
+        // A Wayland popover may be visible before its surface has a frame.
+        // Return to the main loop (never recursively iterate it), keeping the
+        // exact same test state. A missing surface is still a hard failure.
+        auto wait_for_paint = [&](const char* why) {
+            std::cerr << "Waiting for " << name << ": " << why << " ("
+                      << window.get_width() << 'x' << window.get_height() << ")\n";
+            check(++pending_frames <= 6, "no rendered frame within screenshot deadline");
+            window.queue_draw();
+            return false;
+        };
+        if (!window.get_mapped() || window.get_width() < 1 || window.get_height() < 1)
+            return wait_for_paint("not mapped or sized");
+        auto* native = gtk_widget_get_native(window.gobj());
+        auto* renderer = native ? gtk_native_get_renderer(native) : nullptr;
+        if (!renderer || !gsk_renderer_is_realized(renderer)) return wait_for_paint("renderer not ready");
         auto* paintable = gtk_widget_paintable_new(GTK_WIDGET(window.gobj()));
         auto* snapshot = gtk_snapshot_new();
         gdk_paintable_snapshot(paintable, GDK_SNAPSHOT(snapshot), window.get_width(), window.get_height());
         auto* node = gtk_snapshot_free_to_node(snapshot);
-        if (!node) { g_object_unref(paintable); return false; }
-        auto* renderer = gtk_native_get_renderer(gtk_widget_get_native(window.gobj()));
+        if (!node) { g_object_unref(paintable); return wait_for_paint("no render node"); }
+        pending_frames = 0;
         auto* texture = gsk_renderer_render_texture(renderer, node, nullptr);
         bool result = texture && gdk_texture_save_to_png(texture, (std::string(directory) + "/" + name + ".png").c_str());
         if (texture) g_object_unref(texture);
-        gsk_render_node_unref(node); g_object_unref(paintable); return result;
+        gsk_render_node_unref(node); g_object_unref(paintable);
+        check(result, name);
+        return true;
     }
     int navigation_step = 0;
     bool check_navigation() {
@@ -171,20 +189,20 @@ struct ControlUiTest {
             w.menu_button_.popup(); return false;
         case 1:
             check(w.menu_popover_.get_visible(), "overflow opens");
-            check(snapshot("main-menu", &w.menu_popover_), "overflow screenshot");
+            if (!snapshot("main-menu", &w.menu_popover_)) { --navigation_step; return false; }
             g_signal_emit_by_name(w.preferences_button_.gobj(), "clicked"); return false;
         case 2:
             check(w.preferences_window_.get_visible() && w.stack_.get_visible_child_name() == "stream", "Settings opens separately and preserves tab");
             w.open_preferences(); check(w.preferences_window_.get_visible(), "repeated Settings reuses its window");
             w.text_scale_.set_value(150); return false;
         case 3:
-            check(snapshot("settings-large-text", &w.preferences_window_), "150 percent Settings screenshot");
+            if (!snapshot("settings-large-text", &w.preferences_window_)) { --navigation_step; return false; }
             w.text_scale_.set_value(100); w.preferences_window_.close();
             check(!w.preferences_window_.get_visible(), "Settings close hides it");
             w.menu_button_.popup(); g_signal_emit_by_name(w.about_button_.gobj(), "clicked"); return false;
         case 4:
             check(w.about_window_.get_visible(), "About opens from overflow");
-            check(snapshot("about", &w.about_window_), "About screenshot");
+            if (!snapshot("about", &w.about_window_)) { --navigation_step; return false; }
             w.open_about(); check(escape_window(w.about_window_), "Escape handled in About");
             check(!w.about_window_.get_visible() && w.stack_.get_visible_child_name() == "stream", "About dismissal preserves navigation");
             w.stack_.set_visible_child("pair"); w.open_preferences(); return false;
@@ -199,7 +217,7 @@ struct ControlUiTest {
             w.menu_button_.popup(); g_signal_emit_by_name(w.pcvr_button_.gobj(), "clicked"); return false;
         case 7:
             check(w.pcvr_window_.get_visible() && !w.pcvr_confirm_, "PC VR opens without launching a dashboard");
-            check(snapshot("pc-vr", &w.pcvr_window_), "PC VR companion view");
+            if (!snapshot("pc-vr", &w.pcvr_window_)) { --navigation_step; return false; }
             check(escape_window(w.pcvr_window_), "Escape handled in PC VR");
             check(!w.pcvr_window_.get_visible() && w.stack_.get_visible_child_name() == "stream",
                   "PC VR dismissal leaves desktop settings intact");
@@ -215,7 +233,7 @@ struct ControlUiTest {
         case 0:
             check(!w.server_.running() && !w.settings_.remote_input && w.settings_.fps == 72, "initial view-only defaults");
             check(!w.copy_code_.get_sensitive() && !w.live_input_box_.get_visible(), "idle controls");
-            check(snapshot("stream"), "initial screenshot");
+            if (!snapshot("stream")) break;
             w.theme_.set_selected(1); w.text_scale_.set_value(125); w.auto_scroll_.set_active(false);
             check(w.preferences_.theme == "dark" && w.preferences_.text_percent == 125 && !w.preferences_.auto_scroll, "live preferences");
             w.theme_.set_selected(2); check(!dark(), "light theme");
@@ -236,7 +254,7 @@ struct ControlUiTest {
             // Screenshots use documentation-only addresses and synthetic credentials.
             w.endpoints_.set_text("192.0.2.10:7878"); w.stack_.set_visible_child("pair"); ++step; break;
         case 2:
-            check(snapshot("pairing"), "pairing screenshot");
+            if (!snapshot("pairing")) break;
             w.on_event("{\"type\":\"pairing_request\",\"id\":\"" + std::string(32, 'c') + "\",\"code\":\"12345 67890\",\"peer\":\"192.0.2.20\",\"expires_seconds\":60}");
             check(w.pair_request_box_.get_visible() && !w.pair_accept_.get_sensitive(), "approval requires explicit code comparison");
             w.pair_compared_.set_active(true); check(w.pair_accept_.get_sensitive(), "comparison enables exact request approval");
@@ -258,7 +276,7 @@ struct ControlUiTest {
             w.pcvr_window_.close();
             w.open_preferences(); ++step; break;
         case 5:
-            check(snapshot("settings", &w.preferences_window_), "settings screenshot");
+            if (!snapshot("settings", &w.preferences_window_)) break;
             w.preferences_window_.close();
             check(w.close_requested(), "active close is intercepted"); ++step; break;
         case 6:

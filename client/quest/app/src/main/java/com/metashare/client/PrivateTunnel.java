@@ -6,6 +6,7 @@ import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.RouteInfo;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.IOException;
@@ -25,6 +26,10 @@ final class PrivateTunnel implements PeerRoute {
     private Runnable loss;
 
     static PrivateTunnel active(Context app) throws IOException {
+        // API 32 cannot expose route exclusions to applications. An opt-in
+        // transport must never treat an unknown or excluded route as usable.
+        if (Build.VERSION.SDK_INT < 33)
+            throw new IOException("Private VPN requires Android API 33 or newer.");
         try {
             ConnectivityManager manager = app.getApplicationContext().getSystemService(ConnectivityManager.class);
             Network network = manager.getActiveNetwork();
@@ -49,7 +54,8 @@ final class PrivateTunnel implements PeerRoute {
         return props.getMtu() == 0 || props.getMtu() >= 1280;
     }
     private boolean supports(LinkProperties props, InetAddress target) {
-        if (props == null || !iface.equals(props.getInterfaceName()) || !usableMtu(props)) return false;
+        if (Build.VERSION.SDK_INT < 33 || props == null || !iface.equals(props.getInterfaceName()) ||
+                !usableMtu(props)) return false;
         if (target == null) return true;
         int longest = -1;
         boolean allowed = false;

@@ -21,6 +21,8 @@ metuxa 将 Linux 桌面带入 Horizon Home 中可调整大小的普通窗口。P
 
 本项目独立延续自 [MetaShare](https://github.com/makemake-kbo/metashare)，保留原始 Git 历史和 MIT 版权声明。
 
+**0.5.0 正在开发中。** 上方下载链接仍指向 0.4.2。[候选版本](docs/CANDIDATE.md)支持首次核对配对码后[记住电脑](docs/TRUST.md)、选择[局域网、USB 或专用 VPN](docs/ROUTING.md)，并可[测量画面延迟](docs/LATENCY.md)。[PC VR](docs/PCVR.md) 可打开独立的兼容应用，不内置 SteamVR 驱动。
+
 ## 桌面始终由你掌控
 
 - **最多三个面板。** 共享一个实体屏幕，并可添加虚拟显示器。如果桌面门户支持，也可通过独立的只读模式共享单个应用窗口。

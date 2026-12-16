@@ -23,6 +23,8 @@
 
 metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the original history and MIT attribution are preserved.
 
+**0.5.0 is in development.** The downloads above are still 0.4.2. In the [candidate](docs/CANDIDATE.md), [remember a PC](docs/TRUST.md) after comparing the code once, choose [LAN, USB or private VPN](docs/ROUTING.md), and [measure frame age](docs/LATENCY.md). [PC VR](docs/PCVR.md) opens a separate compatible dashboard, not a built-in SteamVR driver.
+
 ## Install and pair
 
 Get the matching **AppImage** and **APK** above. If you have the old Quest app, install the new APK manually once: the package changed in v0.4.2, so the old app and its saved PCs stay separate. [Migration notes](docs/UPDATES.md)

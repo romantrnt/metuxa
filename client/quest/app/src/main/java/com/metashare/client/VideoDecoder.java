@@ -27,7 +27,8 @@ public final class VideoDecoder {
     private final StreamTimings timings = new StreamTimings();
 
     public interface Listener {
-        void onFirstFrameRendered();
+        void onFirstFrameSubmitted();
+        default void onFirstSurfaceFrame(long renderedNs) {}
         void onFrameResolutionChanged(int width, int height);
     }
 
@@ -86,6 +87,7 @@ public final class VideoDecoder {
     private volatile boolean initialized;
     private final ConcurrentLinkedQueue<Integer> freeInputs = new ConcurrentLinkedQueue<>();
     private volatile boolean firstFrameDone = false;
+    private boolean firstSurfaceDone;
     private volatile boolean released = false;
     private Listener listener;
     private volatile KeyframeRequester keyframeRequester;
@@ -167,8 +169,11 @@ public final class VideoDecoder {
         timings.clearPending();
         try {
             codec.setOnFrameRenderedListener((owner, pts, ns) -> {
-                if (owner == codec && !released && !recovering && !lifecycle.isClosed())
-                    timings.rendered(pts, ns);
+                if (owner == codec && !released && !recovering && !lifecycle.isClosed() &&
+                        pts != Long.MAX_VALUE && timings.rendered(pts, ns) && !firstSurfaceDone) {
+                    firstSurfaceDone = true;
+                    if (listener != null) listener.onFirstSurfaceFrame(ns);
+                }
             }, cbHandler);
         } catch (IllegalStateException | UnsupportedOperationException unsupported) {
             // A device without render notifications still decodes normally.
@@ -273,7 +278,7 @@ public final class VideoDecoder {
             }
             if (!released && !lifecycle.isClosed() && !firstFrameDone) {
                 firstFrameDone = true;
-                if (listener != null) listener.onFirstFrameRendered();
+                if (listener != null) listener.onFirstFrameSubmitted();
             }
         }
 
