@@ -143,6 +143,7 @@ struct Options {
     bool hardware = true;
     std::uint16_t port = signal::kDefaultSignalingPort;
     bool discovery = true;
+    std::optional<net::Endpoint> listener;
     int monitors = 1;
     // Comma-separated list of audio channels to stream. "none" disables audio
     // entirely; recognised names are "system" (desktop output loopback),
@@ -176,6 +177,7 @@ void usage(const char* argv0) {
       "  --bitrate <1000..100000>              encoder ceiling kbps, default 8000\n"
       "  --codec <hevc|h264> --no-hw           codec and software fallback\n"
       "  --port <1024..65533>                 TLS base port, default 7878\n"
+      "  --bind-address <numeric-local-IP>    bind TLS + media to one address; disables broadcast\n"
       "  --no-discovery                      disable UDP discovery 7877\n"
       "  --audio <none|system|test>            default system (test source: none)\n"
       "  --audio-bitrate <16..256>             Opus kbps, default 96\n"
@@ -211,6 +213,12 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if(a=="--status-fd"){if(!val(o.status_fd) || o.status_fd<3)return false;}
         else if(a=="--control-fd"){if(!val(o.control_fd) || o.control_fd<3)return false;}
         else if(a=="--port"){int n;if(!val(n) || n<1024 || n>65533)return false;o.port=static_cast<std::uint16_t>(n);}
+        else if(a=="--bind-address") {
+            if (i+1>=argc || o.listener.has_value()) return false;
+            o.listener=net::Endpoint::numeric(argv[++i]);
+            if (!o.listener) return false;
+            o.discovery=false;
+        }
         else if(a=="--no-hw")o.hardware=false;
         else if(a=="--no-discovery")o.discovery=false;
         else if(a=="--input")o.input=true;
@@ -611,6 +619,7 @@ int main(int argc, char** argv) {
 
         // --- RTP server (signaling + raw UDP media transport) ---
         p->server = std::make_unique<RtpServer>();
+        if (opt.listener) p->server->set_listener(*opt.listener);
         p->server->set_id(i);
         p->server->set_monitor_count(opt.monitors);
         p->server->set_security(credentials);

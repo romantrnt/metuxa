@@ -47,6 +47,10 @@ class RtpServer {
 
     bool start(std::uint16_t signaling_port, std::string& err);
     void stop();
+    void set_listener(net::Endpoint route) {
+        route_ = route;
+        signaling_.set_listener(route);
+    }
     void set_security(std::shared_ptr<security::ServerCredentials> credentials) { signaling_.set_security(std::move(credentials)); }
     void set_monitor_count(int count) { monitor_count_ = std::max(1, std::min(16, count)); }
     void set_audio_enabled(bool enabled) { audio_enabled_ = enabled; }
@@ -109,7 +113,7 @@ class RtpServer {
     std::function<void(const input::Event&)> on_input;
 
   private:
-    void on_connect(const sockaddr_in& peer);
+    void on_connect(const net::Endpoint& peer);
     void reset_video_queue();
     void on_disconnect();
     void on_message(const signal::Message& m);
@@ -123,7 +127,7 @@ class RtpServer {
     void sender_loop();
     void send_repairs();
     void handle_rtcp(const std::uint8_t* data, std::size_t size,
-                     const sockaddr_in& from);
+                     const net::Endpoint& from);
     // Build + send an RTCP Sender Report for one SSRC to the client.
     void send_sender_report(std::uint32_t ssrc, std::uint64_t packets,
                             std::uint64_t octets, std::uint32_t last_rtp_ts);
@@ -184,7 +188,8 @@ class RtpServer {
     mutable std::mutex peer_mu_;
     int pacing_kbps_ = 0;  // guarded by peer_mu_
     bool peer_streaming_ = false;
-    sockaddr_in peer_udp_{};  // where to send RTP (client ip:port)
+    net::Endpoint route_ = net::Endpoint::default_lan();
+    net::Endpoint peer_udp_{};  // where to send RTP (client ip:port)
 
     std::unique_ptr<rtp::PacketizerBase> video_packer_;
     std::unique_ptr<rtp::OpusRtpPacketizer> audio_packer_;

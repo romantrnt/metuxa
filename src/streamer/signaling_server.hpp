@@ -12,6 +12,7 @@
 #include <netinet/in.h>
 
 #include "signaling.hpp"
+#include "endpoint.hpp"
 #include "secure_transport.hpp"
 
 namespace metashare::signal {
@@ -23,7 +24,7 @@ class Server {
     // Fired only after TLS and pairing authentication, before application reads.
     // peer holds the client's TCP source address (so the owner can target the
     // same host for UDP media).
-    using OnConnect = std::function<void(const sockaddr_in& peer)>;
+    using OnConnect = std::function<void(const net::Endpoint& peer)>;
 
     Server() = default;
     ~Server();
@@ -38,6 +39,7 @@ class Server {
     bool start(std::uint16_t port, OnConnect on_connect, OnMessage on_message,
                std::string& err);
     void stop();
+    void set_listener(net::Endpoint route) { route_ = route; } // before start only
     void set_security(std::shared_ptr<security::ServerCredentials> credentials) { credentials_ = std::move(credentials); }
     std::uint16_t bound_port() const { return bound_port_; }
 
@@ -52,10 +54,10 @@ class Server {
     bool send(const Message& m);
 
   private:
-    void client_loop(int fd, const sockaddr_in& peer,
+    void client_loop(int fd, const net::Endpoint& peer,
                      const OnConnect& on_connect, const OnMessage& on_message);
 
-    void pairing_loop(int fd, const sockaddr_in& peer, std::string_view commitment, std::string& pending);
+    void pairing_loop(int fd, const net::Endpoint& peer, std::string_view commitment, std::string& pending);
     bool pairing_peer_alive(int fd);
     bool read_line(int fd, std::string& line, std::string& pending, int timeout_ms);
     bool write_line_locked(const std::string& line);
@@ -63,6 +65,7 @@ class Server {
     SSL* tls_ = nullptr; // protected by send_mu_
     std::atomic<bool> authenticated_{false};
     std::uint16_t bound_port_ = 0;
+    net::Endpoint route_ = net::Endpoint::default_lan();
     int listen_fd_ = -1;
     std::atomic<bool> running_{false};
     std::thread accept_thread_;

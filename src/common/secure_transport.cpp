@@ -1,4 +1,5 @@
 #include "secure_transport.hpp"
+#include "peer_label.hpp"
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -95,8 +96,8 @@ bool PairingGate::present(const std::string& id,const std::string& code,const st
     // Caller uses inet_ntop. Reject anything that could escape a status field.
     if(!active_ || active_->id!=id || presented_ || code.size()!=11 || code[5]!=' ' ||
        code.substr(0,5).find_first_not_of("0123456789")!=std::string::npos ||
-       code.substr(6).find_first_not_of("0123456789")!=std::string::npos || peer.empty() ||
-       peer.find_first_not_of("0123456789.")!=std::string::npos) return false;
+       code.substr(6).find_first_not_of("0123456789")!=std::string::npos ||
+       !net::valid_peer_label(peer)) return false;
     auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(active_->deadline-Clock::now()).count();
     presented_=notify_("{\"type\":\"pairing_request\",\"id\":\""+id+"\",\"code\":\""+code+
                        "\",\"peer\":\""+peer+"\",\"expires_seconds\":"+std::to_string((remaining+999)/1000)+"}");

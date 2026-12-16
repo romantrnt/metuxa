@@ -1,4 +1,5 @@
 #include "main_window.hpp"
+#include "../../src/common/peer_label.hpp"
 #include <glib.h>
 #include <algorithm>
 #include <chrono>
@@ -351,7 +352,7 @@ void MainWindow::on_event(const std::string& line) {
         const auto id = event.get("id"), digits = event.get("code"), peer = event.get("peer");
         if (!hex_string(id, 32) || digits.size() != 11 || digits[5] != ' ' ||
             digits.substr(0,5).find_first_not_of("0123456789") != std::string::npos || digits.substr(6).find_first_not_of("0123456789") != std::string::npos ||
-            peer.size() > 45 || peer.find_first_not_of("0123456789abcdefABCDEF.:") != std::string::npos) {
+            !metashare::net::valid_peer_label(peer)) {
             server_.pairing_command("PAIR_CLOSE"); reset_pairing_request(); return;
         }
         reset_pairing_request(); pairing_open_ = false; pairing_id_ = id;

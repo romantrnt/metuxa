@@ -69,7 +69,7 @@ bool RtpServer::start(std::uint16_t signaling_port, std::string& err) {
     signaling_.on_disconnect = [this] { on_disconnect(); };
     if (!signaling_.start(
             signaling_port,
-            [this](const sockaddr_in& peer) { on_connect(peer); },
+            [this](const net::Endpoint& peer) { on_connect(peer); },
             [this](const signal::Message& m) { on_message(m); }, err)) {
         stop();
         return false;
@@ -80,21 +80,8 @@ bool RtpServer::start(std::uint16_t signaling_port, std::string& err) {
 }
 
 bool RtpServer::open_udp(std::string& err) {
-    udp_fd_ = ::socket(AF_INET, SOCK_DGRAM, 0);
-    if (udp_fd_ < 0) {
-        err = std::string("udp socket: ") + std::strerror(errno);
-        return false;
-    }
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    addr.sin_port = htons(0);  // ephemeral source port
-    if (::bind(udp_fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
-        err = std::string("udp bind: ") + std::strerror(errno);
-        ::close(udp_fd_);
-        udp_fd_ = -1;
-        return false;
-    }
+    udp_fd_ = route_.open_bound(SOCK_DGRAM,0,err);
+    if (udp_fd_ < 0) return false;
     // Bump socket buffers: large frames (4K) produce 100+ RTP packets per
     // access unit; the default ~208 KB kernel buffers overflow during bursts.
     int rcvbuf = 1 << 20;  // 1 MB for incoming RTCP
@@ -160,14 +147,14 @@ void RtpServer::update_display_format(const VideoFormat& v) {
         video_packer_ = std::make_unique<rtp::H264RtpPacketizer>(video_ssrc_);
 }
 
-void RtpServer::on_connect(const sockaddr_in& peer) {
+void RtpServer::on_connect(const net::Endpoint& peer) {
     // The signaling thread serializes reconnect behind any in-flight resize.
     if (display_failed_) throw std::runtime_error("Virtual monitor needs sharing to be restarted");
     {
         std::lock_guard<std::mutex> lk(peer_mu_);
         ++peer_generation_;
         peer_udp_ = peer;
-        peer_udp_.sin_port = 0;
+        peer_udp_.port(0);
         peer_streaming_ = false;
         session_connected_ = true;
         display_reconnect_ = false;
@@ -180,8 +167,8 @@ void RtpServer::on_connect(const sockaddr_in& peer) {
 }
 
 void RtpServer::send_hello() {
-    sockaddr_in local{}; socklen_t size=sizeof(local);
-    if (::getsockname(udp_fd_,reinterpret_cast<sockaddr*>(&local),&size)!=0)
+    const auto media_port = net::Endpoint::bound_port(udp_fd_);
+    if (!media_port)
         throw std::runtime_error("Unable to describe media socket");
     std::ostringstream body;
     {
@@ -190,7 +177,7 @@ void RtpServer::send_hello() {
         body << "{\"version\":5,\"monitor_count\":" << monitor_count_ << ",\"input\":" << (input_enabled_ && on_input ? "true":"false")
              << ",\"display\":{\"source\":\"" << display::name(display_source_)
              << "\",\"orientation\":" << (orientation_enabled_ && on_display_orientation ? "true" : "false") << "}"
-             << ",\"udp_port\":" << ntohs(local.sin_port)
+             << ",\"udp_port\":" << media_port
              << ",\"security\":{\"version\":1,\"cipher\":\"AES-256-GCM\",\"s2c_key\":\"" << media_send_.key_hex()
              << "\",\"s2c_prefix\":\"" << media_send_.prefix_hex()
              << "\",\"c2s_key\":\"" << media_receive_.key_hex()
@@ -213,7 +200,7 @@ bool RtpServer::send_secure(const std::uint8_t* data, std::size_t size) {
     std::vector<std::uint8_t> sealed;
     if (!media_send_.seal(data,size,sealed)) return false;
     return ::sendto(udp_fd_,sealed.data(),sealed.size(),MSG_DONTWAIT,
-                    reinterpret_cast<sockaddr*>(&peer_udp_),sizeof(peer_udp_)) == static_cast<ssize_t>(sealed.size());
+                    peer_udp_.addr(),peer_udp_.length()) == static_cast<ssize_t>(sealed.size());
 }
 
 void RtpServer::on_message(const signal::Message& m) {
@@ -227,24 +214,17 @@ void RtpServer::on_message(const signal::Message& m) {
         {
             std::lock_guard<std::mutex> lk(peer_mu_);
             if (peer_streaming_) throw std::runtime_error("Duplicate READY");
-            if (peer_udp_.sin_family != AF_INET ||
-                peer_udp_.sin_addr.s_addr == 0) {
-                std::fprintf(stderr, "[rtp] READY before connect\n");
-                return;
-            }
-            peer_udp_.sin_port = htons(port);
+            peer_udp_.port(port);
+            if (!route_.accepts(peer_udp_))
+                throw std::runtime_error("READY outside the selected route");
             feedback_.reset(extended, quality::Clock::now());
             queue_wait_ = {};
             send_time_ = {};
             peer_streaming_ = true;
             if (pacer_) pacer_->set_stream_rate(id_, pacing_kbps_);
         }
-        char ip[INET_ADDRSTRLEN] = {0};
-        {
-            std::lock_guard<std::mutex> lk(peer_mu_);
-            ::inet_ntop(AF_INET, &peer_udp_.sin_addr, ip, sizeof(ip));
-        }
-        std::fprintf(stderr, "[rtp] client ready -> udp %s:%u\n", ip, port);
+        std::fprintf(stderr, "[rtp] client ready (%s)\n",
+                     route_.family()==AF_INET6 ? "IPv6" : "IPv4");
         if (!signaling_.send({signal::Type::kStart, ""}))
             throw std::runtime_error("START failed");
         if (!signaling_.send({signal::Type::kInputState, input_enabled_ && on_input ? "true" : "false"}))
@@ -457,7 +437,7 @@ void RtpServer::broadcast_audio(std::uint32_t /*channel_id*/,
 }
 
 void RtpServer::nack_loop() {
-    sockaddr_in from{};
+    net::Endpoint from;
     std::vector<std::uint8_t> buf(1 << 16);
     // Timeout so we can re-check running_ between receives.
     timeval tv{0, 200000};
@@ -465,9 +445,9 @@ void RtpServer::nack_loop() {
     auto last_sr = std::chrono::steady_clock::now();
     std::uint64_t prev_pkts = 0, prev_retx = 0, prev_drops = 0, prev_nacks = 0;
     while (running_) {
-        socklen_t flen = sizeof(from);
+        socklen_t flen = net::Endpoint::capacity();
         ssize_t n = ::recvfrom(udp_fd_, buf.data(), buf.size(), 0,
-                               reinterpret_cast<sockaddr*>(&from), &flen);
+                               from.output(), &flen);
         if (n <= 0) {
             if (n < 0 &&
                 (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
@@ -475,7 +455,7 @@ void RtpServer::nack_loop() {
             else if (!running_)
                 break;
         } else {
-            handle_rtcp(buf.data(), static_cast<std::size_t>(n), from);
+            if (from.length()==flen) handle_rtcp(buf.data(), static_cast<std::size_t>(n), from);
         }
         // Emit RTCP Sender Reports roughly once per second for A/V sync.
         auto now = std::chrono::steady_clock::now();
@@ -542,15 +522,12 @@ void RtpServer::nack_loop() {
 }
 
 void RtpServer::handle_rtcp(const std::uint8_t* data, std::size_t size,
-                            const sockaddr_in& from) {
+                            const net::Endpoint& from) {
     std::vector<std::uint8_t> plain;
     std::uint64_t generation;
     {
         std::lock_guard<std::mutex> lk(peer_mu_);
-        if (!peer_streaming_ || from.sin_family != AF_INET ||
-            from.sin_addr.s_addr != peer_udp_.sin_addr.s_addr ||
-            from.sin_port != peer_udp_.sin_port)
-            return;
+        if (!peer_streaming_ || !peer_udp_.same_peer(from)) return;
         const auto now = std::chrono::steady_clock::now();
         if (now-rtcp_window_ >= std::chrono::seconds(1)) { rtcp_window_=now; rtcp_count_=0; }
         generation = peer_generation_;

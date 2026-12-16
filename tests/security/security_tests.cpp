@@ -289,7 +289,7 @@ int main(int argc,char** argv) {
     require(!server.start(0,{},{},error),"no plaintext start");
     server.set_security(credentials);
     server.on_disconnect=[&]{ ++disconnected; };
-    require(server.start(0,[&](const sockaddr_in&){ ++connected; server.send({signal::Type::kHello,"{\"test\":true}"}); },[&](const signal::Message& message){ ++messages; if(message.type==signal::Type::kReady) server.send({signal::Type::kStart,{}}); },error),"server start");
+    require(server.start(0,[&](const net::Endpoint&){ ++connected; server.send({signal::Type::kHello,"{\"test\":true}"}); },[&](const signal::Message& message){ ++messages; if(message.type==signal::Type::kReady) server.send({signal::Type::kStart,{}}); },error),"server start");
     if(argc>1 && std::string(argv[1])=="--interop-server") {
         RtpServer actual;
         actual.set_security(credentials); actual.set_video_format({640,360,30,1,proto::Codec::kH264});

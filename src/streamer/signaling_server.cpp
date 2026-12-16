@@ -28,22 +28,22 @@ Server::~Server() { stop(); }
 bool Server::start(std::uint16_t port, OnConnect on_connect, OnMessage on_message, std::string& err) {
     if (running_ || accept_thread_.joinable()) { err="TLS server already started"; return false; }
     if (!credentials_) { err="TLS credentials required; plaintext is not supported"; return false; }
-    listen_fd_=::socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
-    if(listen_fd_<0) { err=std::strerror(errno); return false; }
-    int yes=1; ::setsockopt(listen_fd_,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof(yes));
-    sockaddr_in addr{}; addr.sin_family=AF_INET; addr.sin_addr.s_addr=htonl(INADDR_ANY); addr.sin_port=htons(port);
-    if(::bind(listen_fd_,reinterpret_cast<sockaddr*>(&addr),sizeof(addr))<0 || ::listen(listen_fd_,4)<0) {
-        err=std::strerror(errno); ::close(listen_fd_); listen_fd_=-1; return false;
+    listen_fd_=route_.open_bound(SOCK_STREAM,port,err);
+    if (listen_fd_<0) return false;
+    bound_port_ = net::Endpoint::bound_port(listen_fd_);
+    if (!bound_port_ || ::listen(listen_fd_,4)<0) {
+        err="Could not listen on the selected address";
+        ::close(listen_fd_); listen_fd_=-1; return false;
     }
-    socklen_t alen=sizeof(addr); ::getsockname(listen_fd_,reinterpret_cast<sockaddr*>(&addr),&alen); bound_port_=ntohs(addr.sin_port);
     running_=true;
     accept_thread_=std::thread([this, listener=listen_fd_, on_connect=std::move(on_connect),on_message=std::move(on_message)] {
         // OpenSSL socket BIO may write(). Block SIGPIPE on this thread only.
         sigset_t blocked; sigemptyset(&blocked); sigaddset(&blocked,SIGPIPE); pthread_sigmask(SIG_BLOCK,&blocked,nullptr);
         while(running_) {
-            sockaddr_in peer{}; socklen_t size=sizeof(peer);
-            int fd=::accept4(listener,reinterpret_cast<sockaddr*>(&peer),&size,SOCK_CLOEXEC|SOCK_NONBLOCK);
+            net::Endpoint peer; socklen_t size=net::Endpoint::capacity();
+            int fd=::accept4(listener,peer.output(),&size,SOCK_CLOEXEC|SOCK_NONBLOCK);
             if(fd<0) { if(!running_) break; if(errno==EINTR) continue; break; }
+            if (size != peer.length() || !route_.accepts(peer)) { ::close(fd); continue; }
             client_loop(fd,peer,on_connect,on_message);
             if(running_) std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
@@ -110,7 +110,7 @@ bool Server::pairing_peer_alive(int fd) {
     const int error=SSL_get_error(tls_,n);
     return error==SSL_ERROR_WANT_READ || error==SSL_ERROR_WANT_WRITE;
 }
-void Server::pairing_loop(int fd,const sockaddr_in& peer,std::string_view commitment,std::string& pending) {
+void Server::pairing_loop(int fd,const net::Endpoint& peer,std::string_view commitment,std::string& pending) {
     auto gate=credentials_->pairing_gate();
     auto send_pair=[&](const std::string& value) { std::lock_guard lock(send_mu_); return write_line_locked(value+'\n'); };
     std::array<std::uint8_t,32> committed{};
@@ -133,8 +133,8 @@ void Server::pairing_loop(int fd,const sockaddr_in& peer,std::string_view commit
     if(!valid) { send_pair("ERROR PAIRING"); finish("invalid"); return; }
     const auto code=security::pairing_comparison(credentials_->fingerprint(),std::string_view(reveal).substr(13),ticket->nonce,ticket->id);
     OPENSSL_cleanse(reveal.data(),reveal.size()); reveal.clear();
-    char address[INET_ADDRSTRLEN]{};
-    if(!::inet_ntop(AF_INET,&peer.sin_addr,address,sizeof address) || code.empty() ||
+    auto address = peer.label();
+    if(address.empty() || code.empty() ||
        !send_pair("PAIR_WAIT1") || !gate->present(ticket->id,code,address)) { finish("invalid"); return; }
     while(running_) {
         if(!pairing_peer_alive(fd)) { finish("disconnected"); return; }
@@ -154,7 +154,7 @@ void Server::pairing_loop(int fd,const sockaddr_in& peer,std::string_view commit
     }
     finish("disconnected");
 }
-void Server::client_loop(int fd,const sockaddr_in& peer,const OnConnect& on_connect,const OnMessage& on_message) {
+void Server::client_loop(int fd,const net::Endpoint& peer,const OnConnect& on_connect,const OnMessage& on_message) {
     {
         std::lock_guard lk(send_mu_); client_fd_=fd;
         tls_=SSL_new(credentials_->context());
