@@ -14,3 +14,4 @@ src=client/quest/app/src/main/java/com/metashare/client
     "$src/RtpReceiver.java" client/quest/tests/media/android/os/SystemClock.java \
     client/quest/tests/media/android/util/Log.java tests/latency/EncryptedReplay.java
 "$JAVA" -ea -cp "$work" com.metashare.client.EncryptedReplay
+python3 -B tests/latency/test_optical.py

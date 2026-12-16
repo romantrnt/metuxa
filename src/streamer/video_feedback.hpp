@@ -43,21 +43,61 @@ struct EncodeTimeline {
     struct Start { std::int64_t pts{}; Time at{}; };
     std::array<Start, 32> pending{};
     std::size_t next = 0;
-    Samples source_age{}, encode{};
+    Samples source_age{}, pixel_age{}, encode{}, source_interval{};
     Time report{};
-    void submit(std::int64_t pts, Time now, std::int64_t source_us) {
-        if (source_us > 0)
-            source_age.add(now.time_since_epoch() - std::chrono::microseconds(source_us));
-        pending[next++ % pending.size()] = {pts, now};
+    std::int64_t source_us = 0;
+    std::uint64_t capture_seq{}, last_submitted{}, repeated{}, sent{}, old_samples{}, invalid{};
+    std::uint64_t completed{}, unmatched{};
+    void capture(std::int64_t timestamp_us) {
+        // Count capture deliveries, NOT unique desktop updates. A compositor
+        // may deliver identical pixels more than once on a static display.
+        if (source_us > 0 && timestamp_us > source_us)
+            source_interval.add(std::chrono::microseconds(timestamp_us - source_us));
+        source_us = timestamp_us;
+        ++capture_seq;
+    }
+    void submit(std::int64_t pts, Time now) {
+        ++sent;
+        const bool repeat = capture_seq == last_submitted;
+        if (repeat) ++repeated;
+        last_submitted = capture_seq;
+        if (source_us > 0) {
+            const auto t = std::chrono::duration_cast<std::chrono::microseconds>(
+                    now.time_since_epoch()).count();
+            if (t < source_us) ++invalid;
+            else if (t - source_us > 60'000'000) ++old_samples;
+            else {
+                const auto age = std::chrono::microseconds(t - source_us);
+                if (!repeat) source_age.add(age);
+                pixel_age.add(age);
+            }
+        }
+        auto& dest = pending[next++ % pending.size()];
+        if (dest.at != Time{}) ++unmatched;
+        dest = {pts, now};
     }
     void complete(std::int64_t pts, Time now) {
         for (auto& start : pending) {
             if (start.at != Time{} && start.pts == pts) {
                 encode.add(now - start.at);
+                ++completed;
                 start = {};
                 return;
             }
         }
+    }
+    std::string summary() const {
+        return "capture_seq=" + std::to_string(capture_seq) +
+               " submitted=" + std::to_string(sent) +
+               " repeat=" + std::to_string(repeated) +
+               " encoded=" + std::to_string(completed) +
+               " unmatched=" + std::to_string(unmatched) +
+               " over_60s=" + std::to_string(old_samples) +
+               " clock_invalid=" + std::to_string(invalid) +
+               " p50/95/99_us capture_interval=" + source_interval.summary() +
+               " capture_age=" + source_age.summary() +
+               " last_capture_age=" + pixel_age.summary() +
+               " encode=" + encode.summary();
     }
     bool report_due(Time now) {
         if (report == Time{}) report = now;

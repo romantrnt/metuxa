@@ -60,6 +60,32 @@ int main() {
     f.reset(true,start+1s);
     assert(f.report(block.data(),44,start+2s));
     assert(f.rtt() == "-");
+    // Two pulls, three distinct encoder PTS: the second encoded image is a
+    // repeat, not a fresh capture. Complete out of order to verify correlation.
+    EncodeTimeline timeline;
+    timeline.capture(1000);
+    timeline.submit(1,Time{}+2ms);
+    timeline.submit(2,Time{}+17ms);
+    timeline.complete(2,Time{}+21ms);
+    timeline.complete(1,Time{}+23ms);
+    timeline.capture(33000);
+    timeline.submit(3,Time{}+35ms);
+    timeline.complete(3,Time{}+38ms);
+    assert(timeline.capture_seq==2 && timeline.sent==3 && timeline.repeated==1);
+    assert(timeline.source_interval.summary()=="32000/32000/32000(n=1)");
+    assert(timeline.source_age.summary()=="1000/2000/2000(n=2)");
+    assert(timeline.pixel_age.summary()=="2000/16000/16000(n=3)");
+    assert(timeline.encode.summary()=="4000/21000/21000(n=3)");
+    timeline.submit(4,Time{}+65s);
+    assert(timeline.old_samples==1 && timeline.repeated==2);
+    timeline.capture(80'000'000);
+    timeline.submit(5,Time{}+70s);
+    assert(timeline.invalid==1);
+    std::cout << "Injected source and repeats: " << timeline.summary() << '\n';
+    timeline = {};
+    timeline.capture(0);
+    timeline.submit(1,Time{}+2ms);
+    assert(timeline.repeated==0 && timeline.pixel_age.summary()=="-");
     Samples stats;
     for(int n=1;n<=200;++n) stats.add(n*1ms);
     assert(stats.summary() == "136000/194000/199000(n=128)");

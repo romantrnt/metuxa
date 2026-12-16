@@ -787,7 +787,12 @@ int main(int argc, char** argv) {
                                  raw->index);
                     g_failed=true; g_stop=1; break;
                 }
-                if (r > 0) last = frame;
+                if (r > 0) {
+                    last = frame;
+                    // TestPatternSource stamps relative PTS; never subtract it
+                    // from the monotonic host clock. Do count its deliveries.
+                    timeline.capture(synthetic ? 0 : pts);
+                }
                 if (!last || raw->server->peer_count() == 0) continue;
                 // No video encoding without a client, but keep the latest frame.
 
@@ -809,11 +814,10 @@ int main(int argc, char** argv) {
                 last_pts = enc_pts;
 
                 const auto submit = quality::Clock::now();
-                timeline.submit(enc_pts, submit, r > 0 && !synthetic ? pts : 0);
+                timeline.submit(enc_pts, submit);
                 if (timeline.report_due(submit)) {
-                    std::fprintf(stderr, "[monitor %d timing] p50/95/99_us "
-                                 "capture_age=%s encode=%s\n", raw->index,
-                                 timeline.source_age.summary().c_str(), timeline.encode.summary().c_str());
+                    std::fprintf(stderr, "[monitor %d timing] %s\n",
+                                 raw->index, timeline.summary().c_str());
                 }
                 if (!raw->encoder->encode(last, enc_pts, sink, thread_err)) {
                     std::fprintf(stderr, "[monitor %d] encode error: %s\n",
