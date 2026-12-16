@@ -1,0 +1,78 @@
+name: Metuxa 0.5.0 source archive transfer
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: metuxa-v050-source-archive
+  cancel-in-progress: false
+jobs:
+  exact-dependency-source:
+    if: github.repository == 'romantrnt/metuxa' && github.actor == 'romantrnt' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify and upload exact missing archive to draft
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GITHUB_TOKEN:?}"
+          export GH_TOKEN=$GITHUB_TOKEN
+          export GH_PROMPT_DISABLED=1
+          test "$GITHUB_REPOSITORY" = romantrnt/metuxa
+          test "$GITHUB_ACTOR" = romantrnt
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/main
+
+          repo=romantrnt/metuxa
+          release=485263447
+          tag=v0.5.0
+          source=64174b69c59ef309a893ffde75e7a659fac012f9
+          artifact=17029745671
+          artifact_sha=6b5135bc6d290dcc92e6891169958c85d6194e43e9f4d255f95a59ebfa9c2c05
+          dep_name=metuxa-0.5.0-dependency-sources.tar.gz
+          dep_size=468544836
+          dep_sha=23345fce3727671362455a2b8fb2f1fd2d85b18b935e2f548f74cb099c99b406
+
+          test "$(gh api "repos/$repo/releases/$release" --jq '[.tag_name,.draft,.prerelease,.target_commitish]|@tsv')" = "$(printf '%s\ttrue\tfalse\t%s' "$tag" "$source")"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = v0.4.2
+          test "$(gh api "repos/$repo/actions/artifacts/$artifact" --jq '[.workflow_run.id,.workflow_run.head_sha,.expired,.size_in_bytes,.digest]|@tsv')" = "$(printf '49856741121\t%s\tfalse\t516865790\tsha256:%s' "$source" "$artifact_sha")"
+          test "$(gh api "repos/$repo/actions/runs/49856741121" --jq '[.head_sha,.conclusion]|@tsv')" = "$(printf '%s\tsuccess' "$source")"
+          work=$(mktemp -d "${RUNNER_TEMP}/exact-metuxa.XXXXXXXX")
+          cd "$work"
+          gh api "repos/$repo/releases/$release/assets?per_page=100" > prior.json
+          python3 -I - prior.json <<'CHECK_PRIOR'
+          import json,sys
+          with open(sys.argv[1],encoding='utf-8') as f: items=json.load(f)
+          expected=[{"name":"LICENSE","sha":"1608504b1ebea3dad04ab01b94d13d4c9a01a70581d03bd9c1f8f29224d43356","size":1065},{"name":"RUNTIME.txt","sha":"bdf1be811dc8651b198d5643cd2a2f953695257b25bdd1f2227c8f51b2e59fe8","size":549},{"name":"SOURCE.txt","sha":"2b69b7ea8eba89c33a02774ef4fa4926d2c78b610f31cd51048dc1c9b2e470ff","size":77},{"name":"THIRD-PARTY-NOTICES.md","sha":"f768f6f1de8174794e8df0cc96302f847e1cdc0bf7011bbbb7f2fec9f8eefb5d","size":5032},{"name":"metuxa-0.5.0-arm64-v8a.apk","sha":"f9bd7fa7ff4866560a73fd7ee9119e594b4b2a0694a564b5f1092da06c20122c","size":1328379},{"name":"metuxa-0.5.0-source.tar.gz","sha":"38d7f8305246f23890a9bbb311b351f7b7c895819823e23b9b331312aa09198d","size":2995919},{"name":"metuxa-0.5.0-x86_64.AppImage","sha":"c2b4f4720245d5fd792686e91e5ea177ffd43b6aaa25c661a3a114347948b0c4","size":45316600},{"name":"update-manifest.txt","sha":"3f4ee7a33736187971b666c43e067f705a48c02c40d6ef01f2aab53272601c10","size":960},{"name":"SHA256SUMS","sha":"e84e94041e0b816bd41415a06e84e8982bdd2a843afdec8db442266176ba20d0","size":790}]
+          actual={x['name']:(x['size'],x['state'],x.get('digest')) for x in items}
+          assert len(actual)==len(items)==len(expected)==9
+          assert all(actual[x['name']]==(x['size'],'uploaded','sha256:'+x['sha']) for x in expected)
+          print("All 9 existing assets verified without touching them.")
+          CHECK_PRIOR
+          gh api "repos/$repo/actions/artifacts/$artifact/zip" > candidate.zip
+          echo "$artifact_sha  candidate.zip" | sha256sum --strict -c -
+          test "$(stat -c %s candidate.zip)" = 516865790
+          python3 -I - <<'EXTRACT'
+          import zipfile,shutil
+          name='metuxa-0.5.0-dependency-sources.tar.gz'
+          with zipfile.ZipFile('candidate.zip') as z:
+              assert len([x for x in z.infolist() if x.filename==name])==1
+              r=z.getinfo(name)
+              assert r.file_size==468544836 and not(r.flag_bits&1)
+              assert z.read('BUILD.txt')==b'source=64174b69c59ef309a893ffde75e7a659fac012f9\nversion=0.5.0\nversion_code=8\nkind=unsigned-candidate\nplatform=appimage\n'
+              with z.open(r) as origin,open(name,'xb') as output:
+                  shutil.copyfileobj(origin,output,1048576)
+          EXTRACT
+          echo "$dep_sha  $dep_name"|sha256sum --strict -c -
+          test "$(stat -c %s "$dep_name")" = "$dep_size"
+          test "$(gh api "repos/$repo/releases/$release" --jq .draft)" = true
+          test "$(gh api "repos/$repo/releases/$release/assets?per_page=100" --jq '[.[]|select(.name=="metuxa-0.5.0-dependency-sources.tar.gz")]|length')" = 0
+          gh release upload "$tag" -R "$repo" "$dep_name"
+          test "$(gh api "repos/$repo/releases/$release/assets?per_page=100" --jq '.[] | select(.name=="metuxa-0.5.0-dependency-sources.tar.gz") | [.state,.size,.digest]|@tsv')" = "$(printf 'uploaded\t%s\tsha256:%s' "$dep_size" "$dep_sha")"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = v0.4.2
+          echo "Verified exact dependency source archive on the unchanged draft. No promotion, edits or tag creation."
