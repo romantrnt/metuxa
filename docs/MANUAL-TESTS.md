@@ -12,14 +12,51 @@ autohide setting but has no user input seat. Only for its overflow screenshot
 it renders the same menu without a grab, then restores the setting. This
 does not prove that pointer grabs work on a physical desktop.
 
+## Connection screen: development build
+
+Use a fresh, isolated profile for first-run cases, then a separate test
+profile with an existing remembered PC. Never remove a real user's keys.
+Record the app builds, connection type, last visible status and whether a
+frame actually arrived. A PC result, TLS connection or preview window alone
+does not count as playback.
+
+- At 620×700 and 780×850 on Linux, test 100% and 150% text with **Connect**
+  and **Activity**. Opening a large three-screen summary must not enlarge the
+  window or stretch the remote input switch. The pairing code, deadline,
+  checkbox and both decisions must fit. No second pairing action or setup
+  instructions may compete with that decision.
+- On Quest check 1280×720, 850×500 and 640×360 at both text sizes. Check
+  the narrower 360×225 window separately: the three route actions and the
+  code must fit; scrolling for results and supporting text is allowed.
+  The keyboard must not open until an entry field is selected. With three
+  nearby PCs, scroll to the third, fail pairing and check that the failure
+  scrolls into view. Repeated updates must not steal focus from the user.
+- Hold the system picker open for more than a minute. No PC should be
+  advertised before the listeners are ready, and no pairing time should be
+  spent while the picker is open. Test both LAN modes, an old discovery
+  response and a manual address. A stale or incorrect mode hint must not
+  grant access, change saved credentials or trigger a protocol downgrade.
+- On USB, test starting on the PC before granting access. Approve the
+  system request on Quest, then retry on the PC without toggling Remember.
+  A previously missing key store must never be silently recreated. Test
+  discovery with and without Avahi, plugged in with Wi-Fi also enabled,
+  and after disconnecting and replugging. For a discovered PC, the headset
+  should never require entering an IPv6 address. With discovery off,
+  manual entry must remain available without switching networks.
+- With a new address and a remembered device, confirm the existing PC ID
+  can be chosen without re-pairing. Reassign the address to another test
+  PC: it must not be trusted, overwrite the existing key or receive a saved
+  bearer. Cancel or lose the route during comparison and verify that no
+  late callback reconnects or reopens the previous attempt.
+
 ## Launch and pair
 
-- Opening either app must not start sharing. Discovery suggests PCs without connecting. Invalid address, port, fingerprint or token must show a useful error.
+- Opening either app with default settings must not start sharing. Discovery suggests PCs without connecting. Invalid address, port, fingerprint or token must show a useful error.
 - Cancel the portal picker, deny control, close the dialog, and retry. Status must match the result; repeated Start must not create duplicate servers. Stop must close a pending capture request.
 - Open **Pair a headset** on the PC. Compare all ten digits and confirm on both screens. Repeat with mismatched digits, unexpected requests, Cancel on either side, expiry and server restart. Cancelled or unconfirmed attempts must not stream or forward input.
 - Cancel an attempt and immediately begin another. An old dialog must not approve or cancel the new request. Closing the Quest launcher cancels its pending attempt.
 - Test manual pairing with the exact fingerprint and token. Wrong credentials, legacy MetaShare and unrelated LAN servers must not receive desktop video or control. Stop/Start changes the server identity; saved credentials must fail until deliberately replaced.
-- Enable auto-connect for one saved PC and restart Quest. Only that endpoint may be selected. Forget it and confirm automatic connection stops.
+- Enable auto-connect for one manually saved token profile and restart Quest. Only that endpoint may be selected. Forget it and confirm automatic connection stops.
 
 ## Desktop and media
 
@@ -62,7 +99,7 @@ does not prove that pointer grabs work on a physical desktop.
 - Run twenty connect/disconnect cycles, sleep/wake, surface recreation, Wi-Fi loss and server restart. Returning to settings or receiving another launcher intent must not abandon the active session or revive a stale one.
 - Close the Linux controller while running and terminate during pairing. No orphan stream may survive. Diagnostic export must exclude pairing details, typed text, coordinates, frames and audio.
 
-## 0.5.0 connection acceptance
+## 0.5.1 connection acceptance
 
 - Save the run SHA, publicly verifiable certificate digest, build checksums,
   desktop environment, headset OS/API, local refresh rate, codec and panel
@@ -91,14 +128,14 @@ does not prove that pointer grabs work on a physical desktop.
 
 - Check the paired artifacts first using [the candidate verifier](CANDIDATE.md).
   Use the existing signing identity on an owner-controlled machine. Test a
-  fresh 0.5.0/code 8 install on a clean test profile, then **separately**
-  upgrade a 0.4.2/code 7 installation with saved preferences in place.
+  fresh 0.5.1/code 9 install on a clean test profile, then **separately**
+  upgrade a 0.5.0/code 8 installation with saved preferences in place.
   Confirm no newly trusted key appears from old settings or saved profiles.
   Never use a debug key as an upgrade test or uninstall to hide a mismatch.
 
 - For 0.4.2/code 7, manually install the official `io.github.romantrnt.metuxa` APK alongside `dev.metuxa.quest`. Confirm the existing release signer is unchanged, both apps remain installed and the old app's data stays intact. The new app must start with fresh settings, saved PCs and installer permission; pair explicitly there. Do not uninstall, copy encrypted tokens or clear the old app's data as part of this test.
 - Verify the older app rejects the new package before installation through its updater. In the new app, test future same-package updates with the release signer, preserving settings. A different package or signer must remain rejected.
-- Android package metadata and resolved launcher label must read **metuxa 🐧**, without a version. The launcher header, Settings and About must show 0.5.0 on this candidate. Check the three-dot menu on the launcher and monitor panels, Settings/About, Close/Back, narrow panels and large text. Record the Horizon library and outer title separately because the shell may cache them.
+- Android package metadata and resolved launcher label must read **metuxa 🐧**, without a version. The launcher header, Settings and About must show 0.5.1 on this candidate. Check the three-dot menu on the launcher and monitor panels, Settings/About, Close/Back, narrow panels and large text. Record the Horizon library and outer title separately because the shell may cache them.
 
 - Select manual update checks, then enable scheduled checks and optional automatic downloads. A downloaded release must never install by itself, and an installer prompt must not interrupt active streaming.
 - Use the in-app updater for a same-package signed update: check, download cancellation/retry, permission denial, Android confirmation cancellation, installation, insufficient storage and process death. Settings must survive. Changed signers, modified assets and older releases must be rejected.

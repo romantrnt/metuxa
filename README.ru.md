@@ -8,7 +8,11 @@
 
 **Рабочий стол Linux рядом. В Meta Quest.**
 
-<img src="docs/assets/showcase/cover.webp" width="1280" alt="Metuxa: интерфейсы Linux и Meta Quest">
+  <img src="data/branding/metuxa-tux.png" alt="Tux holding the blue Meta infinity symbol" width="30%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/metuxa-wordmark-dark.svg">
+    <img src="docs/assets/metuxa-wordmark-light.svg" alt="metuxa" width="45%">
+  </picture>
 
 [![Release: v0.5.0](https://img.shields.io/badge/Release-v0.5.0-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-4F627B?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2664DB?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
 
@@ -20,38 +24,47 @@ metuxa переносит рабочий стол Linux в обычные окн
 
 Это независимое продолжение [MetaShare](https://github.com/makemake-kbo/metashare) с сохранённой историей и исходной атрибуцией MIT.
 
-[Установка](#install) · [Что нового](#whats-new) · [Сборка из исходников](docs/BUILD.md)
+[Установка 0.5.0](#install) · [Сборка из main](#whats-new) · [Сборка из исходников](docs/BUILD.md)
 
-Ставьте 0.5.0 на оба устройства. [Контрольные суммы SHA-256](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [Исходники релиза 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
+Для готовых сборок нужна 0.5.0 на обоих устройствах. [Контрольные суммы SHA-256](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [Исходники релиза 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
 
 <a name="whats-new"></a>
 
-## Что нового в 0.5.0
+## Подключение в сборке из исходников
 
-После первой сверки кода шлем и ПК узнают друг друга, даже если адрес изменился. До начала трансляции выберите способ подключения. Для USB и VPN включите **Connection → Remember headsets**. В локальной сети это необязательно.
+Соберите обе программы из одной версии исходников. В [релизе 0.5.0](#install) ещё прежнее управление. Ниже показаны новые окна Linux и Quest с тестовыми устройствами. Это не запись из шлема.
 
 <p align="center">
-  <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" alt="Выбрано USB-подключение, запоминание шлема включено" width="48%"></a>
-  <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" alt="Запомненный шлем и кнопка Forget в режиме частного VPN" width="48%"></a>
+  <a href="docs/assets/quest-launcher.png"><img src="docs/assets/quest-launcher.png" width="900" alt="На Quest сразу видны три способа подключения"></a>
 </p>
 
-Metuxa 0.5.0 для Linux. На снимках тестовые названия устройств и адреса. Нажмите на снимок, чтобы открыть его целиком.
-
-| Где вы | На ПК в разделе **Connection** | На Quest |
+| Подключение | С чего начать | На Quest |
 | --- | --- | --- |
-| В одной сети | **Local network** | Нажмите **Find nearby PCs** или введите адрес ПК и порт. |
-| Рядом с ПК | **USB cable** | **Сначала откройте USB cable на шлеме.** Подключите кабель для передачи данных, разрешите USB-сеть и выберите ПК или введите его локальный IPv6-адрес. |
-| В другой сети | **Internet · private VPN** | Подключитесь к тому же частному VPN, введите VPN-адрес ПК и выберите **Internet · private VPN**. |
+| **Local network** | Подключите оба устройства к одной сети. Начните с ПК. | Выберите **Local network**, затем **Pair once** или **Connect or remember** под нужным ПК. |
+| **USB cable** | Начните со шлема. Подключите кабель для передачи данных, выберите **USB cable** и разрешите сетевое подключение по USB. Оставьте поиск открытым. | Когда ПК начнёт трансляцию, выберите **Connect to USB PC**. Ввод адреса оставлен как запасной вариант. |
+| **Private VPN** | Подключите оба устройства к одному частному VPN. Начните с ПК. | Откройте **Private VPN**. Выберите **Remembered VPN PCs** или введите внутренний VPN-адрес ПК. |
+
+1. На ПК откройте **Connect** и выберите тот же способ в **Connect via**. Для USB и VPN включите **Remember headsets**. В локальной сети это нужно, только если хотите подключаться без повторной сверки кода. Удалённое управление разрешается отдельно.
+2. Нажмите **Start sharing**, выберите экран и дождитесь **Listening**. Если шлем новый, нажмите **Pair a headset** здесь же, до выбора ПК на шлеме.
+3. На Quest следуйте подсказкам из таблицы. Если появится выбор, укажите идентификатор ПК с экрана Linux или нажмите **Pair a new PC**. При новом сопряжении сверьте **все десять цифр** и подтвердите на обоих устройствах только при полном совпадении. Отклоните незапрошенное подключение.
+
+Если видите **Choose pairing mode**, ответьте, включён ли на ПК **Remember headsets**. Сохранённое устройство не нужно искать среди [профилей с токенами](docs/PAIRING.md). Чтобы отозвать доступ, на ПК выберите **Forget → Disconnect and forget**. [Если адрес ПК изменился](docs/TRUST.md)
 
 Для USB нужна поддержка CDC-NCM на шлеме и активный интерфейс NCM в Linux. Зарядка или подключение по ADB этого не гарантируют. Для интернета нужны Android 13 или новее и заранее настроенный частный туннель, например через свой VPS. Metuxa не разворачивает сервер и не открывает порты на роутере. Если кабель отключился или туннель пропал, подключитесь заново. [Требования и диагностика](docs/ROUTING.md)
 
 <details>
-<summary><strong>Как запомнить устройство, подключиться снова и отозвать доступ</strong></summary>
+<summary><strong>Что видно на ПК и в шлеме при подключении</strong></summary>
 
-1. На ПК включите **Connection → Remember headsets**. Нажмите **Start server**, разрешите трансляцию и откройте **Pair headset → Pair a headset**.
-2. Выберите ПК на Quest. В локальной сети откройте **Remembered PCs**. Нажмите **Remember this PC**. Сверьте **все десять цифр** и подтвердите на обоих устройствах, только если коды совпадают.
-3. В следующий раз запустите трансляцию и выберите сохранённый ПК. Повторно сверять код не нужно. Если адрес в локальной сети изменился, нажмите **Try current address**. Раздел **Saved PCs** хранит старые профили, а не проверенные устройства. Для управления ПК по-прежнему нужно разрешение.
-4. Чтобы закрыть шлему доступ, на ПК нажмите **Forget → Disconnect and forget**. Команда **Forget** на шлеме удаляет только его локальный ключ. При потере ключа выполните сопряжение заново. [Как устроено сопряжение](docs/TRUST.md)
+<p align="center">
+  <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" width="48%" alt="Выбран USB, запоминание шлема включено"></a>
+  <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" width="48%" alt="Сохранённый шлем в режиме частного VPN"></a>
+</p>
+<p align="center">
+  <a href="docs/assets/quest-usb.png"><img src="docs/assets/quest-usb.png" width="48%" alt="Шлем нашёл ПК по USB"></a>
+  <a href="docs/assets/compare-code.png"><img src="docs/assets/compare-code.png" width="48%" alt="При сопряжении виден код для сравнения"></a>
+</p>
+
+Имя и адрес не подтверждают, какой это ПК. Десять цифр нужно сравнить, а не вводить в шлеме.
 
 </details>
 
@@ -85,13 +98,13 @@ chmod +x metuxa-0.5.0-x86_64.AppImage
 
 **Обновляетесь?** С официальной 0.4.2 обновляйтесь через **Updates** в приложении или командой `adb install -r metuxa-0.5.0-arm64-v8a.apk` на одном авторизованном шлеме. Не удаляйте приложение, чтобы обойти ошибку подписи. Старый пакет `dev.metuxa.quest` может остаться рядом; настройки между пакетами не переносятся. [Обновление и откат](docs/UPDATES.md)
 
-### Как начать трансляцию
+### Подключение в релизе 0.5.0
 
-1. В разделе **Connection** выберите способ подключения. Начните с одного экрана и **Balanced**. Включайте **Allow remote control** только при необходимости.
-2. Нажмите **Start server** и выберите экран или окно в системном диалоге. Если отменить выбор, трансляция не начнётся.
-3. Для **Local network** на Quest нажмите **Find nearby PCs** или введите адрес и порт ПК (обычно **7878**). Для USB или VPN используйте соответствующий пункт **USB cable** или **Internet · private VPN**.
-4. На ПК откройте **Pair headset → Pair a headset**. Сверьте все десять цифр и только потом подтвердите на обоих устройствах. Включите **Remember headsets** до запуска, чтобы в следующий раз обойтись без нового кода. Для USB и VPN это необходимо. Для старых клиентов есть **Manual pairing (older clients)**.
-5. **Disconnect all** завершает сеансы шлема, **Stop server** останавливает трансляцию. **Forget → Disconnect and forget** отзывает доступ сохранённого шлема.
+1. Для USB сначала подключите кабель для передачи данных и разрешите **USB cable** на Quest. Для **Internet · private VPN** подключите оба устройства к одному частному VPN.
+2. На ПК откройте **Stream → Connection** и выберите тот же способ. Для USB и VPN включите **Remember headsets**. В локальной сети запоминание необязательно. Удалённое управление разрешается отдельно.
+3. Нажмите **Start server** и выберите экран. Когда сервер будет готов к подключению, для нового шлема откройте **Pair headset → Pair a headset**.
+4. В локальной сети на Quest откройте **Find nearby PCs** и выберите ПК. Если запоминание включено, нажмите **Remembered PCs → Remember this PC**, а не **Connect**. Если выключено, нажмите **Connect**. Для USB выберите ПК или, если поиск не сработал, введите его локальный IPv6-адрес и порт. Для VPN используйте внутренний адрес ПК в VPN. Сверьте все десять цифр перед подтверждением нового сопряжения.
+5. **Disconnect all** завершает сеансы на шлеме, **Stop server** останавливает трансляцию. Чтобы отозвать доступ, на ПК нажмите **Forget → Disconnect and forget**.
 
 Не пересылайте коды сопряжения и не открывайте порты Metuxa в интернет.
 
@@ -107,17 +120,6 @@ chmod +x metuxa-0.5.0-x86_64.AppImage
 - **Настройка рабочего пространства.** Поддерживаемые виртуальные мониторы можно переключать между горизонтальной и вертикальной ориентацией. Физический экран сохраняет свою ориентацию. Верхняя и нижняя панели скрываются независимо; доступны тема, размер текста и кнопка **Controls** для доступа к действиям панели.
 - **Подписанные обновления.** Проверяйте обновления на GitHub, скачивайте проверенные файлы и устанавливайте их из приложения. Android показывает системное подтверждение, Linux сохраняет резервную копию.
 - **Локальное подключение.** Прямая трансляция с ПК на шлем по вашей сети, без облачного ретранслятора и сервиса аккаунтов.
-
-<details>
-<summary><strong>Прежний интерфейс Quest</strong></summary>
-
-<p align="center">
-  <img src="docs/assets/quest-launcher.png" alt="Лаунчер metuxa: нейтральная тёмно-серая тема, подключение и управление вводом" width="900">
-</p>
-
-Лаунчер Quest в 0.4.2. На снимках Linux выше показана 0.5.0.
-
-</details>
 
 ## Настройки и обновления
 

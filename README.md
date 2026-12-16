@@ -22,38 +22,47 @@
 
 metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the original history and MIT attribution are preserved.
 
-[Installation](#install) · [What's new](#whats-new) · [Build from source](docs/BUILD.md)
+[Install 0.5.0](#install) · [Development build](#whats-new) · [Build from source](docs/BUILD.md)
 
-Use 0.5.0 on both devices. [SHA-256 checksums](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [Release source 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
+Release downloads: use 0.5.0 on both devices. [SHA-256 checksums](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [Release source 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
 
 <a name="whats-new"></a>
 
-## What's new in 0.5.0
+## Connect in the development build
 
-Pair once and reconnect by device, even when the PC changes address. Choose your path before sharing. USB and VPN require **Connection → Remember headsets**. On LAN, it’s optional. Use 0.5.0 on both devices.
+Build both apps from the same checkout. The [0.5.0 downloads](#install) still have the earlier controls. The images below show the new Linux and Quest views with sample devices, not a live headset session.
 
 <p align="center">
-  <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" alt="USB cable selected with Remember headsets on" width="48%"></a>
-  <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" alt="Remembered headset and Forget on a private VPN" width="48%"></a>
+  <a href="docs/assets/quest-launcher.png"><img src="docs/assets/quest-launcher.png" width="900" alt="Quest launcher showing the three connection options"></a>
 </p>
 
-Linux 0.5.0, with example device IDs and addresses. Select a screenshot for the full view.
-
-| Where you are | On Linux: **Connection** | On Quest |
+| Connection | Where to start | On Quest |
 | --- | --- | --- |
-| Same network | **Local network** | **Find nearby PCs** or enter the PC address and port. |
-| At the desk | **USB cable** | **Open USB cable on Quest first.** Use a data cable and approve USB networking. Select the PC or enter its link-local IPv6 address. |
-| Away from home | **Internet · private VPN** | Join the same private VPN, enter the PC's VPN address, then choose **Internet · private VPN**. |
+| **Local network** | Put both devices on the same network. Start on the PC. | Select **Local network**, then **Pair once** or **Connect or remember** under the PC. |
+| **USB cable** | Start on Quest. Plug in a data cable, choose **USB cable** and allow USB networking. Leave the search open. | Once the PC is sharing, choose **Connect to USB PC**. The manual address is optional. |
+| **Private VPN** | Join both devices to the same private VPN. Start on the PC. | Choose **Private VPN**, then **Remembered VPN PCs** or the PC’s private VPN address. |
+
+1. In **Connect** on Linux, set **Connect via** to the same route. Turn on **Remember headsets** for USB or VPN, or to reconnect on LAN. Remote control is a separate permission.
+2. Choose **Start sharing**, pick a screen, then wait for **Listening**. For a new headset, choose **Pair a headset** on this same page before selecting the PC on Quest.
+3. On Quest, follow the route above. If asked, select the PC ID shown on Linux or **Pair a new PC**. For a new pairing, compare **all ten digits** and confirm on both screens only if they match. Reject unexpected requests.
+
+If **Choose pairing mode** appears, match **Remember headsets** on the PC. A saved device is not a [manual token profile](docs/PAIRING.md). To revoke access on Linux, use **Forget → Disconnect and forget**. [Reconnecting after an address change](docs/TRUST.md)
 
 USB needs a headset that offers CDC-NCM and an active Linux NCM interface. A charging icon or ADB connection doesn't establish this. The VPN option needs Android 13+ and an existing private tunnel, which can run through your own VPS. Metuxa doesn't provision a relay or forward ports. If a cable or tunnel drops, reconnect explicitly. [Route requirements and troubleshooting](docs/ROUTING.md)
 
 <details>
-<summary><strong>Pair once, reconnect or remove access</strong></summary>
+<summary><strong>What the PC and Quest show while connecting</strong></summary>
 
-1. On Linux enable **Connection → Remember headsets**. Choose **Start server**, approve sharing, then **Pair headset → Pair a headset**.
-2. On Quest select the PC. On LAN, open **Remembered PCs**. Choose **Remember this PC**. Compare **all ten digits** and confirm on both screens only if they match.
-3. Next time, start sharing and select the remembered PC for that route. No new code is needed. On LAN, use **Try current address** if the address changed. **Saved PCs** holds older connection profiles, not proof of identity. Remote input still needs permission.
-4. To revoke a headset, choose **Forget → Disconnect and forget** on the PC. **Forget** on Quest removes its local key only. A lost key requires a new pairing. [How remembered devices work](docs/TRUST.md)
+<p align="center">
+  <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" width="48%" alt="USB selected and Remember headsets enabled"></a>
+  <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" width="48%" alt="Remembered headset on a private VPN"></a>
+</p>
+<p align="center">
+  <a href="docs/assets/quest-usb.png"><img src="docs/assets/quest-usb.png" width="48%" alt="Quest USB search with a PC found"></a>
+  <a href="docs/assets/compare-code.png"><img src="docs/assets/compare-code.png" width="48%" alt="Only the code comparison is visible during pairing"></a>
+</p>
+
+A discovered name or address is not proof of identity. The ten digits are for comparison, not typing.
 
 </details>
 
@@ -87,13 +96,13 @@ chmod +x metuxa-0.5.0-x86_64.AppImage
 
 **Upgrading?** From official 0.4.2, open the app's **Updates** settings or use `adb install -r metuxa-0.5.0-arm64-v8a.apk` on one authorized headset. Don't uninstall to force an update. The old `dev.metuxa.quest` package can stay installed alongside 0.5.0; settings do not migrate across package IDs. [Updating and rollback](docs/UPDATES.md)
 
-### Pair and share
+### Pair and share in the 0.5.0 release
 
-1. Choose a route in **Connection**. Start with one screen and **Balanced**. Enable **Allow remote control** only if you want it.
-2. Click **Start server**, then pick a display or window in the system dialog. No sharing starts if you cancel.
-3. In **Local network** mode on Quest use **Find nearby PCs** or enter the PC address and port (usually **7878**). Use the matching **USB cable** or **Internet · private VPN** path for those routes.
-4. On the PC open **Pair headset → Pair a headset**. Compare all ten digits before approving on both devices. Turn on **Remember headsets** before sharing if you want to connect again without a new code; USB and VPN require it. Older clients may use **Manual pairing (older clients)**.
-5. **Disconnect all** closes the headset sessions. **Stop server** ends sharing. **Forget → Disconnect and forget** revokes a remembered headset.
+1. For USB, connect a data cable and approve **USB cable** on Quest first. For **Internet · private VPN**, join both devices to a private tunnel.
+2. On Linux open **Stream → Connection**. Choose the same route. Enable **Remember headsets** for USB or VPN, or to remember a LAN headset. Remote control is optional.
+3. Select **Start server** and choose the screen. Once the server is listening, open **Pair headset → Pair a headset** for a new headset.
+4. On LAN choose **Find nearby PCs** on Quest and select the PC. If remembering is on, choose **Remembered PCs → Remember this PC**, not **Connect**. If it is off, choose **Connect**. For USB, select the PC or enter its link-local IPv6 address and port if search fails. For VPN, use the PC’s private VPN address. Confirm new pairings only after comparing all ten digits.
+5. **Disconnect all** closes sessions on Quest. **Stop server** stops sharing. To revoke a headset on Linux use **Forget → Disconnect and forget**.
 
 Do not share pairing codes or forward Metuxa's ports to the internet.
 
@@ -108,17 +117,6 @@ Default network ports: discovery **UDP 7877**, TLS control **TCP 7878-7880** for
 | Input | View-only by default. Movement, clicks, scroll and keyboard are separate controls shared across panels. |
 | Layout | Virtual monitor orientation, panel controls, themes and text size are adjustable; a physical screen mirrors its actual orientation. |
 | Network and updates | Direct local PC-to-Quest connection. New builds use signed updates; installation stays explicit. |
-
-<details>
-<summary><strong>Earlier Quest launcher</strong></summary>
-
-<p align="center">
-  <img src="docs/assets/quest-launcher.png" alt="metuxa Android launcher with neutral dark-gray pairing and remote-input controls" width="900">
-</p>
-
-Quest launcher in 0.4.2. The Linux screenshots above show 0.5.0.
-
-</details>
 
 ## Settings and updates
 

@@ -12,7 +12,7 @@ final class ConnectionCoordinator {
     private final List<Panel> panels = new ArrayList<>();
     private long generation;
     private Connection connection;
-    String lastStatus = "Choose a PC to begin.";
+    String lastStatus = "";
     static final class Connection {
         final long generation;
         final HostEndpoint endpoint;
@@ -60,7 +60,7 @@ final class ConnectionCoordinator {
         connection = null; generation++;
         if (previous != null && previous.remembered != null) previous.remembered.route.close();
         for (Panel panel : new ArrayList<>(panels)) panel.disconnectPanel();
-        panels.clear(); lastStatus = "Disconnected. Choose Connect when you are ready.";
+        panels.clear(); lastStatus = "";
     }
     void changePointerMode(Context context, int mode) {
         AppSettings settings = new AppSettings(context);

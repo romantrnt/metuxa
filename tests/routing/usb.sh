@@ -7,7 +7,7 @@ trap 'rm -rf "$work"' EXIT INT TERM
 src=client/quest/app/src/main/java/com/metashare/client
 "$CXX" -std=c++20 -Wall -Wextra -Werror -Wstrict-aliasing=2 -Isrc/streamer tests/routing/usb_test.cpp -o "$work/usb"
 "$work/usb"
-"$JAVAC" -encoding UTF-8 -Xlint:all -Werror -d "$work" tests/routing/UsbReplay.java "$src/HostEndpoint.java" "$src/UsbEndpoint.java"
+"$JAVAC" -encoding UTF-8 -Xlint:all -Werror -d "$work" tests/routing/UsbReplay.java "$src/HostEndpoint.java" "$src/UsbEndpoint.java" "$src/UsbOffers.java"
 "$JAVA" -ea -cp "$work" com.metashare.client.UsbReplay
 if pkg-config --exists gio-2.0 && command -v dbus-run-session >/dev/null; then
     "$CXX" -std=c++20 -Wall -Wextra -Werror -pthread -Isrc/streamer -DMETUXA_AVAHI_DBUS \

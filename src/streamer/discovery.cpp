@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include "protocol.hpp"
 
@@ -17,10 +18,13 @@ namespace metashare {
 DiscoveryResponder::~DiscoveryResponder() { stop(); }
 
 bool DiscoveryResponder::start(std::uint16_t signaling_port,
-                               std::uint16_t monitor_count, std::string& err) {
+                               std::uint16_t monitor_count, std::string& err,
+                               proto::DiscoveryAuthMode mode, WindowHint window_hint) {
     if (running_ || thread_.joinable()) { err="Discovery already started"; return false; }
     signaling_port_ = signaling_port;
     monitor_count_ = monitor_count;
+    auth_mode_ = mode;
+    window_hint_ = std::move(window_hint);
     fd_ = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (fd_ < 0) {
         err = std::string("discovery socket: ") + std::strerror(errno);
@@ -92,8 +96,20 @@ void DiscoveryResponder::serve_loop() {
         // each probe, which would let LAN traffic block shutdown on stderr.
         if (++replies > 20) continue;
 
-        ::sendto(fd_, &offer, sizeof(offer), MSG_DONTWAIT,
-                 reinterpret_cast<sockaddr*>(&from), flen);
+        if (auth_mode_ != proto::DiscoveryAuthMode::kUnknown && proto::requests_auth_offer(probe.client_caps)) {
+            auto flags = static_cast<std::uint32_t>(auth_mode_);
+            const auto snapshot = window_hint_ ? window_hint_() : std::nullopt;
+            if (snapshot.has_value()) {
+                flags |= proto::kDiscoveryPairingKnown;
+                if (*snapshot) flags |= proto::kDiscoveryPairingOpen;
+            }
+            const proto::DiscoveryAuthOffer extended{offer, probe.client_caps, flags};
+            ::sendto(fd_, &extended, sizeof(extended), MSG_DONTWAIT,
+                     reinterpret_cast<sockaddr*>(&from), flen);
+        } else {
+            ::sendto(fd_, &offer, sizeof(offer), MSG_DONTWAIT,
+                     reinterpret_cast<sockaddr*>(&from), flen);
+        }
     }
 }
 

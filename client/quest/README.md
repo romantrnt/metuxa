@@ -20,30 +20,54 @@ in-app version or Android's package information if a library entry looks stale.
 
 ## Connect
 
-1. Start the metuxa desktop server. Choose the monitors, audio and remote-input
-   permissions there. Host capture permission is still controlled by the host.
-2. Open **metuxa** in Quest. Choose **Find nearby PCs**, a saved PC, or enter a
-   hostname/IP address and the base port (normally **7878**).
-3. On the PC, choose **Pair a headset**. On Quest, leave manual credentials
-   empty and choose **Connect**. Compare all ten digits and confirm on both
-   screens only if they match. Each pairing window lasts one minute and admits
-   one request. See [Pairing](../../docs/PAIRING.md) for limits and manual pairing
-   with the full SHA-256 fingerprint and 32-character token.
-4. Discovery never establishes trust or connects by itself. Automatic connection
-   is opt-in and tied to one explicitly saved PC. Restarting the server changes
-   its pairing details, so the new identity must be paired again.
-5. Open the three-dot menu, then **Settings → Input, sound and saved PCs** to return to the launcher, or **Disconnect all** to stop all
-   metuxa panels and release remote input. The toolbar remains reachable even
-   when remote pointer input is blocked.
+Choose the same route on both devices. You do not need a token or fingerprint
+for normal pairing.
 
-Up to eight PCs can be saved. Tokens are encrypted using an AndroidKeyStore
-AES-GCM key, bound to their endpoint. Pairing data is excluded from backups and
-Android device transfers. Forget removes the saved pairing and auto-connect
-preference; it does not silently disconnect an existing session.
+- **Local network:** put both devices on the same network. Start sharing on
+  Linux, then choose **Local network** on Quest. Under your PC, choose
+  **Pair once** for a temporary connection or **Connect or remember** for a
+  remembered one. If an older PC shows **Choose pairing mode**, match the
+  **Remember headsets** setting on Linux. If discovery is unavailable, use
+  **Enter a local address → Use this address** (default port **7878**).
+- **USB cable:** start here on Quest. Connect a data cable, select **USB cable**
+  and approve USB networking. Leave the search open while you start sharing
+  on Linux. Choose **Connect to USB PC** when the PC appears. If needed,
+  select **Search again**. A manual address is optional. USB needs a
+  compatible USB network interface, not just a charging cable.
+- **Private VPN:** join both devices to your own private VPN. Start sharing on
+  Linux, then select **Private VPN** and use **Remembered VPN PCs** or enter
+  the PC's private VPN address. This is not a public relay.
+
+On Linux, open **Connect**, select the route and enable **Remember headsets**
+for USB or VPN, or to remember this device on LAN. Leave **Local discovery**
+enabled for automatic LAN or USB search. Choose **Start sharing**, select a
+screen and wait for **Listening**. For a new headset, open **Pair a headset**
+before selecting the PC on Quest. One window admits one request for up to
+one minute. Compare all ten digits on both screens. Confirm on both only if
+they match. Do not type those digits into a token field.
+
+Discovery is unverified. A short PC ID is only a label. Reconnecting to a
+[remembered PC](../../docs/TRUST.md) verifies its key again. Forgetting that
+PC on Quest disconnects an active remembered session to it. To revoke a
+headset's access on Linux, choose **Forget → Disconnect and forget**.
+
+**Enter a local address → Manual pairing details** is the separate manual
+[temporary pairing](../../docs/PAIRING.md) path. Use the full SHA-256
+fingerprint and 32-character token from the PC, or **Saved token profiles**.
+Up to eight profiles can be saved. Tokens are encrypted using an AndroidKeyStore
+AES-GCM key bound to their endpoint. Auto-connect is opt-in for one saved
+profile. Restarting the temporary server changes its credentials. Forgetting a
+profile removes its auto-connect setting but does not end a live session.
+
+In a stream, choose **Settings → Input, sound and saved PCs** from the
+three-dot menu to return to the launcher. **Disconnect all** closes all
+panels and releases remote input. The toolbar remains reachable when remote
+pointer input is blocked. Pairing data is excluded from Android backups and
+device transfers.
 
 ## Granular remote input and hand tracking
 
-Four independent switches are persisted globally and apply immediately to
+In **Customize input**, four independent switches apply immediately to
 **all current and future metuxa windows**:
 
 - **Move / hover**: whether remote pointer coordinates are sent.
@@ -62,7 +86,7 @@ switches. The active preset reflects the current settings; other combinations
 show **Custom**. The default remains full client-side input, while server permission still
 controls whether any remote input is accepted.
 
-A separate pointer-device rule offers:
+Open **Pointer device rules** to choose among:
 
 - **All pointer devices (unfiltered)**, including unknown and virtual sources.
 - **Block all pointer devices**, regardless of action switches. The independent
@@ -189,7 +213,10 @@ runtime, but cannot establish a reliable hand/controller distinction on its own.
 
 ## Protocol and architecture
 
-- Discovery: `METUXAD1`, protocol 5, UDP **7877**.
+- Discovery: LAN `METUXAD1`, protocol 5, UDP **7877**. Legacy 80-byte
+  responses carry no pairing hint. Negotiated 88-byte responses can suggest
+  the mode and window state. [Scoped USB discovery](../../docs/ROUTING.md)
+  uses a separate link-local beacon and, where supported, mDNS.
 - Control: pinned TLS on **7878 + monitor index**, pairing authentication before
   the stream description. No cleartext or legacy-v4 fallback.
 - Media: H.265/H.264 video and Opus audio transported as authenticated encrypted

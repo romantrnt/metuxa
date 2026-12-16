@@ -58,13 +58,16 @@ public final class PairingClient {
     }
     private void run() {
         byte[] random=new byte[32];
-        boolean displayed=false;
+        ConnectionFailure.Stage phase=ConnectionFailure.Stage.TEMPORARY_TLS;
         try {
             long deadline=System.nanoTime()+60_000_000_000L;
             SSLSocket connection=SecureTransport.pairingSocket();
             synchronized(this) { if(cancelled) { connection.close(); return; } socket=connection; }
             connection.setTcpNoDelay(true); connection.setSoTimeout(5000);
-            connection.connect(new InetSocketAddress(host,port),3000); connection.startHandshake();
+            phase=ConnectionFailure.Stage.REACH_PC;
+            connection.connect(new InetSocketAddress(host,port),3000);
+            phase=ConnectionFailure.Stage.TEMPORARY_TLS;
+            connection.startHandshake();
             if(cancelled) return;
             // Derive the binding from this completed TLS handshake, never from
             // discovery, a response field, a saved profile, or a separate socket.
@@ -74,6 +77,7 @@ public final class PairingClient {
             String nonce=PairingCode.hex(random);
             SecureTransport.LineReader reader=new SecureTransport.LineReader(connection.getInputStream());
             OutputStream output=connection.getOutputStream(); connection.setSoTimeout(1000);
+            phase=ConnectionFailure.Stage.TEMPORARY_PAIRING;
             send(output,"PAIR1 "+PairingCode.commitment(fingerprint,nonce));
             String[] challenge=read(reader,deadline).split(" ",-1);
             if(challenge.length!=3 || !"PAIR_CHALLENGE1".equals(challenge[0])) throw new IOException("Pairing unavailable");
@@ -81,7 +85,8 @@ public final class PairingClient {
             String code=PairingCode.comparison(fingerprint,nonce,challenge[2],challenge[1]);
             send(output,"PAIR_REVEAL1 "+nonce);
             if(!"PAIR_WAIT1".equals(read(reader,deadline))) throw new IOException("Pairing refused");
-            synchronized(this) { if(cancelled) return; displayed=true; codeShown=true; listener.onCode(code); }
+            phase=ConnectionFailure.Stage.COMPARE;
+            synchronized(this) { if(cancelled) return; codeShown=true; listener.onCode(code); }
             String result=read(reader,deadline);
             if(result.length()!=40 || !result.startsWith("PAIRED1 ")) throw new IOException("Pairing refused");
             String token=result.substring(8); SecureTransport.unhex(token,16);
@@ -96,9 +101,7 @@ public final class PairingClient {
             // Remote text and exception details can contain private transcript
             // data. Show only local fixed text and never log the transcript.
             synchronized(this) {
-                if(!cancelled) listener.onFailure(displayed?
-                    "Pairing ended. Open pairing on the PC and try again.":
-                    "Could not pair. On the PC, choose Allow pairing, then try again.");
+                if(!cancelled) listener.onFailure(ConnectionFailure.display(failure, phase));
             }
         } finally {
             Arrays.fill(random,(byte)0);

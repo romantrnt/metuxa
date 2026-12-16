@@ -39,13 +39,14 @@ public final class MainActivity extends Activity {
     private RadioGroup pointerModes;
     private final int[] pointerModeIds = new int[4];
     private TextView status, discoveryStatus, sessionStatus;
+    private LinearLayout connectionIntro;
     private LinearLayout hosts, columns, connectionCard, controlsCard;
-    private Button scanButton, resumeButton, disconnectButton;
+    private Button scanButton, usbButton, vpnButton, cancelScan, resumeButton, disconnectButton;
     private DiscoveryClient discovery;
     private StreamMetadataProbe metadataProbe;
     private long pendingPrimaryGeneration = -1;
     private boolean scanned, applyingProfile, refreshingTheme;
-    private AlertDialog diagnosticsDialog, pairingDialog, updateDialog, settingsDialog, aboutDialog;
+    private AlertDialog routeDialog, diagnosticsDialog, pairingDialog, updateDialog, settingsDialog, aboutDialog;
     private android.widget.PopupMenu overflowMenu;
     private PairingClient pairing;
     private UpdateManager updater;
@@ -86,19 +87,18 @@ public final class MainActivity extends Activity {
         LinearLayout page = QuestUi.column(this); int margin = QuestUi.dp(this, 20); page.setPadding(margin, margin, margin, margin);
         LinearLayout header = QuestUi.row(this), identity = QuestUi.column(this);
         identity.addView(QuestUi.brand(this));
-        identity.addView(QuestUi.text(this, "PC monitors on your Quest", 14, QuestUi.color(this, R.color.quest_muted)));
         header.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         Button more = QuestUi.overflowButton(this, "More options");
         LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(QuestUi.dp(this, 48), QuestUi.dp(this, 48)); moreParams.setMarginStart(QuestUi.dp(this, 12));
         header.addView(more, moreParams); more.setOnClickListener(this::showMenu);
-        page.addView(header); QuestUi.space(page, 20);
+        page.addView(header);
         sessionStatus = QuestUi.text(this, "", 14, QuestUi.color(this, R.color.quest_accent)); sessionStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); page.addView(sessionStatus);
         LinearLayout live = QuestUi.actions(this); resumeButton = QuestUi.button(this, "Return to screens", true); disconnectButton = QuestUi.button(this, "Disconnect all", false);
         live.addView(resumeButton); live.addView(disconnectButton); page.addView(live);
-        resumeButton.setOnClickListener(v -> openScreens()); disconnectButton.setOnClickListener(v -> { cancelMetadataProbe(true); coordinator.disconnect(); refreshSession(); });
+        resumeButton.setOnClickListener(v -> openScreens()); disconnectButton.setOnClickListener(v -> { status.setVisibility(View.GONE); cancelMetadataProbe(true); coordinator.disconnect(); refreshSession(); });
         QuestUi.space(page, 14);
         columns = new LinearLayout(this);
-        boolean wide = getResources().getConfiguration().screenWidthDp >= 850;
+        boolean wide = wideLayout(getResources().getConfiguration());
         columns.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         LinearLayout connection = QuestUi.column(this), controls = QuestUi.column(this);
         connectionCard = connection; controlsCard = controls;
@@ -108,74 +108,88 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(wide ? 0 : -1, -2, wide ? 1f : 0);
         if (wide) right.leftMargin = QuestUi.dp(this, 16); else right.topMargin = QuestUi.dp(this, 16);
         columns.addView(connection, left); columns.addView(controls, right); page.addView(columns);
-        QuestUi.heading(connection, "Connect to your PC");
-        connection.addView(QuestUi.text(this, "On the PC, choose Pair a headset. Connect here within 60 seconds, compare the code, then confirm on both screens.", 14, QuestUi.color(this, R.color.quest_muted)));
-        QuestUi.space(connection, 10);
-        LinearLayout hostActions = QuestUi.actions(this);
-        scanButton = QuestUi.button(this, "Find nearby PCs", false); hostActions.addView(scanButton); scanButton.setOnClickListener(v -> scan());
-        Button saved = QuestUi.button(this, "Saved PCs", false); hostActions.addView(saved); saved.setOnClickListener(v -> showSaved()); connection.addView(hostActions); QuestUi.space(connection, 10);
-        discoveryStatus = QuestUi.text(this, "Nearby PCs are unverified until you pair them.", 13, QuestUi.color(this, R.color.quest_muted)); connection.addView(discoveryStatus);
-        hosts = QuestUi.column(this); connection.addView(hosts);
-        host = field(connection, "PC address", "192.168.1.20 or hostname", false); host.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        port = field(connection, "Base port", "7878", false); port.setInputType(InputType.TYPE_CLASS_NUMBER); port.setText("7878");
-        QuestUi.space(connection, 8);
+        connectionIntro = QuestUi.column(this);
+        QuestUi.heading(connectionIntro, "Connect to your PC");
+        connectionIntro.addView(QuestUi.text(this, "Choose the same connection on both devices. For USB, start here.",
+                14, QuestUi.color(this, R.color.quest_muted)));
+        QuestUi.space(connectionIntro, 12);
+        connection.addView(connectionIntro);
+        status = QuestUi.text(this, "", 15, QuestUi.color(this, R.color.quest_muted));
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status.setVisibility(View.GONE);
+        connection.addView(status);
+        status.setPadding(0, 0, 0, QuestUi.dp(this, 10));
+
         trustedDevices = new TrustedDevicesDialog(this, this::startRemembered, this::showStatus, () -> {
             cancelMetadataProbe(true); coordinator.disconnect(); refreshSession();
         });
-        Button remembered = QuestUi.button(this, "Remembered PCs", false);
-        LinearLayout paths = QuestUi.actions(this);
-        paths.addView(remembered);
         usbCable = new UsbCableDialog(this, trustedDevices, this::showStatus);
-        Button usb = QuestUi.button(this, "USB cable", false);
-        usb.setOnClickListener(v -> usbCable.open());
-        paths.addView(usb); connection.addView(paths);
-        Button internet = QuestUi.button(this, "Internet · private VPN", false);
-        connection.addView(internet);
-        internet.setOnClickListener(v -> {
-            if (android.os.Build.VERSION.SDK_INT < 33) {
-                showStatus("Private VPN needs Android 13 or newer. You can still use a local connection.", true);
-                return;
-            }
-            HostEndpoint address = null;
-            String input = host.getText().toString().trim();
-            if (!input.isEmpty()) {
-                try {
-                    address = HostEndpoint.parse(input, port.getText().toString());
-                    TunnelEndpoint.parse(address.host);
-                } catch (java.io.IOException | IllegalArgumentException e) {
-                    showStatus("Enter the PC's private VPN address, or clear the address to see saved PCs.", true);
-                    return;
-                }
-            }
-            try { trustedDevices.open(address, PrivateTunnel.active(this)); }
-            catch (java.io.IOException e) {
-                showStatus("Connect this headset and the PC to your private VPN first. Enable Remember headsets on the PC.", true);
-            }
-        });
-        remembered.setOnClickListener(v -> {
-            HostEndpoint address = null;
-            try { address = HostEndpoint.parse(host.getText().toString(), port.getText().toString()); }
-            catch (IllegalArgumentException ignored) { /* Can still choose a remembered PC. */ }
-            trustedDevices.open(address);
-        });
+        LinearLayout paths = QuestUi.actions(this);
+        scanButton = QuestUi.button(this, "Local network", false);
+        scanButton.setOnClickListener(v -> scan());
+        usbButton = QuestUi.button(this, "USB cable", false);
+        usbButton.setOnClickListener(v -> { stopSearch(); usbCable.open(); });
+        vpnButton = QuestUi.button(this, "Private VPN", false);
+        vpnButton.setOnClickListener(v -> { stopSearch(); showVpn(); });
+        paths.addView(scanButton); paths.addView(usbButton); paths.addView(vpnButton);
+        fitConnection(getResources().getConfiguration());
+        connection.addView(paths);
+        QuestUi.space(connection, 12);
+        discoveryStatus = QuestUi.text(this, "", 14, QuestUi.color(this, R.color.quest_muted));
+        discoveryStatus.setVisibility(View.GONE);
+        discoveryStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        connection.addView(discoveryStatus);
+        hosts = QuestUi.column(this);
+        connection.addView(hosts);
+        cancelScan = QuestUi.button(this, "Stop search", false);
+        cancelScan.setVisibility(View.GONE); cancelScan.setOnClickListener(v -> stopSearch());
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(-1, -2);
+        cancelParams.bottomMargin = QuestUi.dp(this, 8);
+        connection.addView(cancelScan, cancelParams);
+        Button remembered = QuestUi.button(this, "Remembered PCs", false);
+        connection.addView(remembered, new LinearLayout.LayoutParams(-1, -2));
+        remembered.setOnClickListener(v -> { stopSearch(); trustedDevices.open(null); });
+
         QuestUi.space(connection, 8);
-        Button manual = QuestUi.button(this, "Manual pairing details", false); connection.addView(manual);
-        LinearLayout manualFields = QuestUi.column(this); manualFields.setVisibility(View.GONE); connection.addView(manualFields);
-        manual.setOnClickListener(v -> manualFields.setVisibility(manualFields.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
+        LinearLayout manual = QuestUi.disclosure(connection, "Enter a local address");
+        host = field(manual, "PC address", "192.168.1.20 or hostname", false);
+        host.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        port = field(manual, "Base port", "7878", false);
+        port.setInputType(InputType.TYPE_CLASS_NUMBER); port.setText("7878");
+        QuestUi.space(manual, 10);
+        Button use = QuestUi.button(this, "Use this address", true);
+        manual.addView(use, new LinearLayout.LayoutParams(-1, -2));
+        use.setOnClickListener(v -> {
+            try {
+                HostEndpoint target = HostEndpoint.parse(host.getText().toString(), port.getText().toString());
+                chooseLan(target, LanDiscoveryOffer.Hint.UNKNOWN);
+            } catch (IllegalArgumentException invalid) { host.setError(invalid.getMessage()); }
+        });
+        // A stored bearer is a different protocol. Never send one just because a
+        // newly discovered PC is now using the same name or address.
+        QuestUi.space(manual, 8);
+        LinearLayout manualFields = QuestUi.disclosure(manual, "Manual pairing details");
+        Button saved = QuestUi.button(this, "Saved token profiles", false);
+        manualFields.addView(saved, new LinearLayout.LayoutParams(-1, -2));
+        saved.setOnClickListener(v -> showSaved());
         fingerprint = field(manualFields, "Server SHA-256 fingerprint", "64 hex characters, from your PC", false);
         fingerprint.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         token = field(manualFields, "Pairing token", "32 hex characters, from your PC", true);
-        manualFields.addView(QuestUi.text(this, "Compare the fingerprint with the PC display. Tokens are stored encrypted on this headset. New server runs may require new pairing details.", 13, QuestUi.color(this, R.color.quest_muted)));
-        QuestUi.space(connection, 10);
+        manualFields.addView(QuestUi.text(this, "Check the fingerprint on your PC. Tokens are stored encrypted and may expire when the server restarts.",
+                13, QuestUi.color(this, R.color.quest_muted)));
         autoConnect = check(manualFields, "Connect to this saved PC when metuxa opens", false);
-        manualFields.addView(QuestUi.text(this, "Off by default. Reconnection during a session always stays on the same PC.", 13, QuestUi.color(this, R.color.quest_muted)));
-        QuestUi.space(connection, 16); LinearLayout actions = QuestUi.actions(this); Button connect = QuestUi.button(this, "Connect", true), save = QuestUi.button(this, "Save PC", false), forget = QuestUi.button(this, "Forget", false);
-        actions.addView(connect); actions.addView(forget); manualFields.addView(save, new LinearLayout.LayoutParams(-1, -2)); connection.addView(actions); QuestUi.space(connection, 12);
-        connect.setOnClickListener(v -> connect()); save.setOnClickListener(v -> { if (saveSettings()) showStatus("PC and settings saved.", false); }); forget.setOnClickListener(v -> forget());
-        status = QuestUi.text(this, "Choose a PC to connect.", 13, QuestUi.color(this, R.color.quest_muted)); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); connection.addView(status);
+        QuestUi.space(manualFields, 12);
+        Button connect = QuestUi.button(this, "Connect with token", true);
+        manualFields.addView(connect, new LinearLayout.LayoutParams(-1, -2));
+        connect.setOnClickListener(v -> connect());
+        QuestUi.space(manualFields, 8);
+        LinearLayout actions = QuestUi.actions(this);
+        Button save = QuestUi.button(this, "Save PC", false), forget = QuestUi.button(this, "Forget", false);
+        actions.addView(save); actions.addView(forget); manualFields.addView(actions);
+        save.setOnClickListener(v -> { if (saveSettings()) showStatus("PC and settings saved.", false); });
+        forget.setOnClickListener(v -> forget());
         QuestUi.heading(controls, "Remote input");
-        controls.addView(QuestUi.text(this, "Choose how you interact with your PC. Applies to every monitor.", 14, QuestUi.color(this, R.color.quest_muted)));
-        QuestUi.space(controls, 12); presetStatus = QuestUi.text(this, "", 14, QuestUi.color(this, R.color.quest_muted)); controls.addView(presetStatus); QuestUi.space(controls, 10);
+        presetStatus = QuestUi.text(this, "", 14, QuestUi.color(this, R.color.quest_muted)); controls.addView(presetStatus); QuestUi.space(controls, 10);
         LinearLayout presets = QuestUi.actions(this);
         String[] presetNames = { "Full remote", "Keyboard only", "View only" };
         for (int i = 0; i < presetNames.length; i++) {
@@ -185,6 +199,8 @@ public final class MainActivity extends Activity {
         }
         controls.addView(presets); QuestUi.space(controls, 8);
         InputOptions initialInput = settings.inputOptions();
+        LinearLayout inputCard = controls;
+        controls = QuestUi.disclosure(inputCard, "Customize input");
         moveInput = check(controls, "Move / hover the PC pointer", initialInput.move);
         clickInput = check(controls, "Click, hold and drag buttons", initialInput.click);
         scrollInput = check(controls, "Scroll vertically and horizontally", initialInput.scroll);
@@ -194,8 +210,7 @@ public final class MainActivity extends Activity {
         scrollInput.setOnCheckedChangeListener((b, checked) -> saveInputControls());
         keyboardInput.setOnCheckedChangeListener((b, checked) -> saveInputControls());
         controls.addView(QuestUi.text(this, "With movement off, clicks use the PC's existing cursor: no hidden position update is sent. Dragging requires movement. Changing input settings releases held input and cancels pending pasted text.", 13, QuestUi.color(this, R.color.quest_muted)));
-        QuestUi.space(controls, 20);
-        LinearLayout inputCard = controls;
+        QuestUi.space(controls, 12);
         controls = QuestUi.disclosure(inputCard, "Pointer device rules");
         controls.addView(QuestUi.text(this, "Device rules affect pointer actions only. The keyboard has its own switch above.", 13, QuestUi.color(this, R.color.quest_muted)));
         pointerModes = new RadioGroup(this);
@@ -247,24 +262,177 @@ public final class MainActivity extends Activity {
     private QuestSwitch check(LinearLayout parent, String label, boolean checked) {
         QuestSwitch c = new QuestSwitch(this); c.setText(label); QuestUi.styleToggle(c); c.setChecked(checked); parent.addView(c); return c;
     }
-    private void scan() {
-        if (discovery != null) discovery.cancel();
-        hosts.removeAllViews(); scanButton.setEnabled(false); discoveryStatus.setText("Looking for PCs on this LAN…");
-        discovery = new DiscoveryClient(this); DiscoveryClient current = discovery;
-        current.start(new DiscoveryClient.Listener() {
-            public void found(HostEndpoint endpoint, int monitors, String name) {
-                if (discovery != current || isFinishing()) return;
-                Button b = QuestUi.button(MainActivity.this, (name.isEmpty() ? "metuxa PC" : name) + "\n" + endpoint.key() + " • " + monitors + " screen(s) • unverified", false);
-                hosts.addView(b, new LinearLayout.LayoutParams(-1, -2)); b.setOnClickListener(v -> selectEndpoint(endpoint));
+    // Quest panels can be resized down to a shallow strip. Reserve the
+    // first viewport for routes and the first result, not redundant titles.
+    // Keep the full accessible names when abbreviated labels are necessary.
+    private void fitConnection(android.content.res.Configuration config) {
+        boolean compact = config.screenHeightDp > 0 && config.screenHeightDp < 420;
+        connectionIntro.setVisibility(compact ? View.GONE : View.VISIBLE);
+        int pad = QuestUi.dp(this, compact ? 12 : 20);
+        connectionCard.setPadding(pad,pad,pad,pad);
+        boolean terse = compact && config.screenWidthDp < 500;
+        scanButton.setText(terse ? "LAN" : "Local network");
+        usbButton.setText(terse ? "USB" : "USB cable");
+        vpnButton.setText(terse ? "VPN" : "Private VPN");
+    }
+    private static boolean wideLayout(android.content.res.Configuration config) {
+        return config.screenWidthDp >= 850 * Math.max(1f, config.fontScale);
+    }
+    private void showVpn() {
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            showStatus("Private VPN requires Android 13 or newer.", true); return;
+        }
+        LinearLayout body = QuestUi.column(this);
+        int pad = QuestUi.dp(this, 20); body.setPadding(pad, pad, pad, pad);
+        ScrollView scroll = new ScrollView(this); scroll.addView(body);
+        body.setFocusableInTouchMode(true); body.requestFocus();
+        body.addView(QuestUi.text(this, "Connect both devices to your private VPN. Nearby PCs and local addresses are not used.",
+                14, QuestUi.color(this, R.color.quest_muted)));
+        QuestUi.space(body, 10);
+        Button saved = QuestUi.button(this, "Remembered VPN PCs", false);
+        body.addView(saved, new LinearLayout.LayoutParams(-1, -2));
+        EditText address = field(body, "PC VPN address", "Private IP address", false);
+        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        EditText base = field(body, "Base port", "7878", false);
+        base.setInputType(InputType.TYPE_CLASS_NUMBER); base.setText("7878");
+        QuestUi.space(body, 12);
+        Button use = QuestUi.button(this, "Connect via VPN", true);
+        body.addView(use, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Private VPN").setView(scroll)
+                .setNegativeButton("Cancel", null).create();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE |
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        showRouteDialog(dialog);
+        saved.setOnClickListener(v -> openVpn(dialog, null));
+        use.setOnClickListener(v -> {
+            try {
+                HostEndpoint target = HostEndpoint.parse(address.getText().toString(), base.getText().toString());
+                TunnelEndpoint.parse(target.host);
+                openVpn(dialog, target);
+            } catch (java.io.IOException | IllegalArgumentException invalid) {
+                address.setError("Enter the PC's private VPN address and a valid port.");
             }
-            public void complete(String text) { if (discovery == current) { scanButton.setEnabled(true); discoveryStatus.setText(text); discovery = null; } }
         });
     }
-    private void selectEndpoint(HostEndpoint endpoint) {
-        AppSettings.Profile p = settings.find(endpoint);
-        if (p != null) { selectProfile(p); return; }
-        host.setText(endpoint.host); port.setText(Integer.toString(endpoint.port)); fingerprint.setText(""); token.setText(""); autoConnect.setChecked(false);
-        showStatus("PC selected. Choose Connect to pair.", false);
+    private void openVpn(AlertDialog dialog, HostEndpoint endpoint) {
+        try {
+            PrivateTunnel tunnel = PrivateTunnel.active(this);
+            dialog.dismiss();
+            trustedDevices.open(endpoint, tunnel);
+        } catch (java.io.IOException e) {
+            dialog.dismiss();
+            showStatus("No private VPN found. Connect the headset to your VPN and try again.", true);
+        }
+    }
+    private void showRouteDialog(AlertDialog dialog) {
+        if (routeDialog != null) routeDialog.dismiss();
+        routeDialog = dialog;
+        dialog.setOnDismissListener(d -> { if (routeDialog == d) routeDialog = null; });
+        dialog.show();
+    }
+    private void searchLabel(boolean searching) {
+        scanButton.setEnabled(!searching);
+        scanButton.setSelected(!searching && hosts.getChildCount() > 0);
+        cancelScan.setVisibility(searching ? View.VISIBLE : View.GONE);
+    }
+    private void stopSearch() {
+        if (discovery != null) {
+            discovery.cancel(); discovery = null;
+            searchLabel(false);
+            discoveryStatus.setText(hosts.getChildCount() == 0 ?
+                    "Search stopped. Choose Local network to try again." : "Nearby PCs are unverified.");
+        }
+    }
+    private void scan() {
+        DiscoveryClient current = prepareSearch();
+        current.start(scanResults(current));
+    }
+    private DiscoveryClient prepareSearch() {
+        stopSearch();
+        hosts.removeAllViews(); searchLabel(true);
+        status.setVisibility(View.GONE);
+        discoveryStatus.setText("Looking for PCs on this network…");
+        discoveryStatus.setVisibility(View.VISIBLE);
+        discovery = new DiscoveryClient(this);
+        return discovery;
+    }
+    private DiscoveryClient.Listener scanResults(DiscoveryClient current) {
+        return new DiscoveryClient.Listener() {
+            public void found(HostEndpoint endpoint, int monitors, String name) {
+                found(endpoint, monitors, name, LanDiscoveryOffer.Hint.UNKNOWN);
+            }
+            public void found(HostEndpoint endpoint, int monitors, String name, LanDiscoveryOffer.Hint hint) {
+                if (discovery != current || isFinishing() || isDestroyed()) return;
+                addNearby(endpoint, monitors, name, hint);
+            }
+            public void complete(String text) {
+                if (discovery != current || isFinishing() || isDestroyed()) return;
+                discovery = null; searchLabel(false);
+                discoveryStatus.setText(hosts.getChildCount() == 0 ? text : "Unverified PCs. Compare codes when pairing.");
+            }
+        };
+    }
+    private void addNearby(HostEndpoint endpoint, int monitors, String name, LanDiscoveryOffer.Hint hint) {
+        if (scanButton.isEnabled()) scanButton.setSelected(true);
+        QuestUi.space(hosts, 12);
+        String title = name.trim().isEmpty() ? "metuxa PC" : name;
+        TextView label = QuestUi.text(this, title, 17, QuestUi.color(this, R.color.quest_text));
+        label.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        label.setMaxLines(2); label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        hosts.addView(label);
+        hosts.addView(QuestUi.text(this, endpoint.key() + "  ·  " + monitors + (monitors == 1 ? " screen" : " screens"),
+                14, QuestUi.color(this, R.color.quest_muted)));
+        QuestUi.space(hosts, 6);
+        String action = hint.authMode == LanDiscoveryOffer.AuthMode.TEMPORARY ? "Pair once" :
+                hint.authMode == LanDiscoveryOffer.AuthMode.REMEMBERED ? "Connect or remember" : "Choose pairing mode";
+        Button connect = QuestUi.button(this, action, true);
+        connect.setContentDescription(action + ": " + endpoint.key());
+        hosts.addView(connect, new LinearLayout.LayoutParams(-1, -2));
+        connect.setOnClickListener(v -> chooseLan(endpoint, hint));
+        if (hint.pairingWindow != LanDiscoveryOffer.PairingWindow.OPEN) {
+            QuestUi.space(hosts, 6);
+            hosts.addView(QuestUi.text(this, "First time? On the PC, choose Pair a headset.",
+                    14, QuestUi.color(this, R.color.quest_muted)));
+        }
+        QuestUi.space(hosts, 12);
+    }
+    private void chooseLan(HostEndpoint endpoint, LanDiscoveryOffer.Hint hint) {
+        stopSearch(); status.setVisibility(View.GONE);
+        // Discovery is only a routing suggestion. Never retry with a weaker
+        // mode or silently submit a stored token after an authentication error.
+        switch (hint.authMode) {
+            case REMEMBERED:
+                trustedDevices.open(endpoint, PeerRoute.LAN, hint.pairingWindow == LanDiscoveryOffer.PairingWindow.OPEN); break;
+            case TEMPORARY:
+                pairOnce(endpoint); break;
+            case UNKNOWN:
+                choosePairingMode(endpoint);
+                break;
+        }
+    }
+    private void choosePairingMode(HostEndpoint endpoint) {
+        LinearLayout body = QuestUi.column(this);
+        int pad = QuestUi.dp(this, 20); body.setPadding(pad, pad, pad, pad);
+        body.addView(QuestUi.text(this, "Is Remember headsets on for this PC?", 16, QuestUi.color(this, R.color.quest_text)));
+        QuestUi.space(body, 12);
+        Button remember = QuestUi.button(this, "Yes, connect or remember", false);
+        Button once = QuestUi.button(this, "No, pair once", false);
+        body.addView(remember, new LinearLayout.LayoutParams(-1, -2));
+        QuestUi.space(body, 8);
+        body.addView(once, new LinearLayout.LayoutParams(-1, -2));
+        ScrollView scroll = new ScrollView(this); scroll.addView(body);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Pairing mode").setView(scroll)
+                .setNegativeButton("Cancel", null).create();
+        remember.setOnClickListener(v -> { dialog.dismiss(); trustedDevices.open(endpoint, PeerRoute.LAN, true); });
+        once.setOnClickListener(v -> { dialog.dismiss(); pairOnce(endpoint); });
+        showRouteDialog(dialog);
+    }
+    private void pairOnce(HostEndpoint endpoint) {
+        if (coordinator.current() == null) { beginPairing(endpoint); return; }
+        showRouteDialog(new AlertDialog.Builder(this).setTitle("Replace the current connection?")
+                .setMessage("All screens will disconnect before pairing with " + endpoint.key() + ".")
+                .setPositiveButton("Continue", (d, w) -> { coordinator.disconnect(); beginPairing(endpoint); })
+                .setNegativeButton("Cancel", null).create());
     }
     private void selectProfile(AppSettings.Profile profile) {
         host.setText(profile.endpoint.host); port.setText(Integer.toString(profile.endpoint.port)); fingerprint.setText(profile.pin);
@@ -273,9 +441,9 @@ public final class MainActivity extends Activity {
     }
     private void showSaved() {
         List<AppSettings.Profile> profiles = settings.profiles();
-        if (profiles.isEmpty()) { showStatus("No saved PCs yet. Open Manual pairing details to save a PC.", false); return; }
+        if (profiles.isEmpty()) { showStatus("No saved tokens yet. Enter the fingerprint and token, then choose Save PC.", false); return; }
         String[] labels = new String[profiles.size()]; for (int i = 0; i < labels.length; i++) labels[i] = profiles.get(i).endpoint.key();
-        new AlertDialog.Builder(this).setTitle("Saved PCs").setItems(labels, (dialog, which) -> selectProfile(profiles.get(which))).setNegativeButton("Cancel", null).show();
+        new AlertDialog.Builder(this).setTitle("Saved token profiles").setItems(labels, (dialog, which) -> selectProfile(profiles.get(which))).setNegativeButton("Cancel", null).show();
     }
     private boolean saveSettings() {
         try {
@@ -290,13 +458,6 @@ public final class MainActivity extends Activity {
         final HostEndpoint endpoint;
         try { endpoint = HostEndpoint.parse(host.getText().toString(), port.getText().toString()); }
         catch (IllegalArgumentException error) { showStatus(error.getMessage(), true); return; }
-        if (fingerprint.getText().toString().trim().isEmpty() && token.getText().toString().trim().isEmpty()) {
-            if (coordinator.current() != null) new AlertDialog.Builder(this).setTitle("Replace the current connection?")
-                .setMessage("All current screens will disconnect before pairing with " + endpoint.key() + ".")
-                .setPositiveButton("Continue", (d, w) -> { coordinator.disconnect(); beginPairing(endpoint); }).setNegativeButton("Cancel", null).show();
-            else beginPairing(endpoint);
-            return;
-        }
         if (!saveSettings()) return;
         Runnable connect = () -> {
             updater.cancel(); cancelMetadataProbe(true); coordinator.connect(endpoint, HostEndpoint.fingerprint(fingerprint.getText().toString()), HostEndpoint.token(token.getText().toString()), audio.isChecked(), monitorCount.getSelectedItemPosition() + 1);
@@ -318,9 +479,10 @@ public final class MainActivity extends Activity {
     private void beginPairing(HostEndpoint endpoint) {
         updater.cancel(); cancelMetadataProbe(true); cancelPairing();
         final PairingClient[] attempt = new PairingClient[1];
-        TextView code = QuestUi.text(this, "Connecting to " + endpoint.key() + "…", 20, QuestUi.color(this, R.color.quest_text));
+        TextView code = QuestUi.text(this, "Connecting to " + endpoint.key() + "…", 16, QuestUi.color(this, R.color.quest_text));
         int pad = QuestUi.dp(this, 24); code.setPadding(pad, pad, pad, pad);
-        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Pair with your PC").setView(code).setPositiveButton("Codes match", null).setNegativeButton("Cancel", null).create();
+        ScrollView details = new ScrollView(this); details.addView(code);
+        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Pair once").setView(details).setPositiveButton("Codes match", null).setNegativeButton("Cancel", null).create();
         pairingDialog = dialog;
         Runnable cancelThisAttempt = () -> { if (pairing == attempt[0] && pairingDialog == dialog) cancelPairing(); };
         dialog.setOnCancelListener(d -> cancelThisAttempt.run()); dialog.show();
@@ -329,11 +491,11 @@ public final class MainActivity extends Activity {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (pairing != attempt[0] || pairingDialog != dialog || pairing == null || isFinishing() || isDestroyed()) return;
             attempt[0].confirm(); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            code.append("\n\nConfirmed here. Waiting for the PC…");
+            code.setText("Confirmed here. Waiting for the PC…");
         });
         attempt[0] = new PairingClient(endpoint.host, endpoint.port, new PairingClient.Listener() {
             private boolean current() { return pairing == attempt[0] && pairingDialog == dialog && !isFinishing() && !isDestroyed(); }
-            public void onCode(String value) { runOnUiThread(() -> { if (current()) { code.setText(value + "\n\nCompare every digit with the code on your PC. Confirm on both screens only if they match."); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); } }); }
+            public void onCode(String value) { runOnUiThread(() -> { if (current()) { code.setText(QuestUi.comparison(value)); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); } }); }
             public void onPaired(String pin, String secret) { runOnUiThread(() -> {
                 if (!current()) return; pairing = null; if (pairingDialog != null) { pairingDialog.dismiss(); pairingDialog = null; }
                 settings.options(audio.isChecked(), monitorCount.getSelectedItemPosition() + 1, false, "");
@@ -453,7 +615,7 @@ public final class MainActivity extends Activity {
         Intent intent = new Intent(this, StreamActivity.class); intent.putExtra("generation", c.generation);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         int[] size = settings.streamSize(c.endpoint.key(), 0);
-        try { startActivity(intent, PanelWindow.launchOptions(this, size[0], size[1])); c.primaryLaunched = true; }
+        try { startActivity(intent, PanelWindow.launchOptions(this, size[0], size[1])); c.primaryLaunched = true; status.setVisibility(View.GONE); }
         catch (RuntimeException failure) { showStatus("Could not open the monitor window. Choose Return to screens to try again.", true); }
     }
     private void cancelMetadataProbe(boolean forgetLaunch) {
@@ -482,7 +644,7 @@ public final class MainActivity extends Activity {
         if (pointerModes == null) return;
         InputOptions options = settings.inputOptions(); applyingProfile = true;
         moveInput.setChecked(options.move); clickInput.setChecked(options.click); scrollInput.setChecked(options.scroll); keyboardInput.setChecked(options.keyboard);
-        pointerModes.check(pointerModeId(options.pointerMode)); presetStatus.setText("Active preset: " + options.presetLabel());
+        pointerModes.check(pointerModeId(options.pointerMode)); presetStatus.setText("Headset preset: " + options.presetLabel());
         for (Button button : presetButtons) if (button != null) button.setSelected(button.getText().toString().equals(options.presetLabel()));
         applyingProfile = false;
     }
@@ -546,9 +708,26 @@ public final class MainActivity extends Activity {
         String clean = value.replaceAll("[\\p{Cntrl}\\p{Cf}]", "");
         return clean.substring(0, Math.min(clean.length(), maximum));
     }
-    private void showStatus(String text, boolean error) { if (status != null) { status.setText(text); status.setTextColor(error ? QuestUi.color(this, R.color.quest_error) : QuestUi.color(this, R.color.quest_muted)); } }
+    private void showStatus(String text, boolean error) {
+        if (status == null) return;
+        status.setText(text);
+        status.setTextColor(QuestUi.color(this, error ? R.color.quest_error : R.color.quest_muted));
+        status.setVisibility(View.VISIBLE);
+        if (!error) return;
+        // A headset user may have scrolled past several results to reach this
+        // PC. Reveal the actual failure after the status has been measured.
+        status.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                status.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (status.isShown() && text.contentEquals(status.getText()))
+                    status.requestRectangleOnScreen(new android.graphics.Rect(0, 0, status.getWidth(), status.getHeight()), true);
+                return true;
+            }
+        });
+    }
     private void refreshSession() {
         ConnectionCoordinator.Connection c = coordinator.current();
+        sessionStatus.setVisibility(c == null && coordinator.lastStatus.isEmpty() ? View.GONE : View.VISIBLE);
         sessionStatus.setText(c == null ? coordinator.lastStatus : (c.connected ? "Connected to " : "Session for ") +
             (c.remembered == null ? "" : TrustedDevicesDialog.label(c.pin) + "  ·  ") + c.endpoint.key() + "\n" + coordinator.lastStatus);
         resumeButton.setVisibility(c == null ? View.GONE : View.VISIBLE); disconnectButton.setVisibility(c == null ? View.GONE : View.VISIBLE);
@@ -557,7 +736,8 @@ public final class MainActivity extends Activity {
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
         if (settings.theme() == 2 && (config.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) != appliedUiMode) { recreate(); return; }
-        boolean wide = config.screenWidthDp >= 850;
+        fitConnection(config);
+        boolean wide = wideLayout(config);
         columns.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(wide ? 0 : -1, -2, wide ? 1.15f : 0);
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(wide ? 0 : -1, -2, wide ? 1f : 0);
@@ -565,7 +745,7 @@ public final class MainActivity extends Activity {
         connectionCard.setLayoutParams(left); controlsCard.setLayoutParams(right);
     }
     @Override protected void onResume() { super.onResume(); if (refreshTheme()) return; refreshSession(); if (pendingPrimaryGeneration >= 0 && coordinator.matches(pendingPrimaryGeneration)) openScreens(); checkUpdates(true); if (getIntent().getBooleanExtra("updates", false)) { getIntent().removeExtra("updates"); showUpdates(); } if (getIntent().getBooleanExtra("input_settings", false)) { getIntent().removeExtra("input_settings"); showInputSettings(); } if (!scanned && settings.discoverOnOpen()) { scanned = true; scan(); } }
-    @Override protected void onStop() { if (usbCable != null) usbCable.stopped(); if (trustedDevices != null) trustedDevices.cancel(); if (overflowMenu != null) overflowMenu.dismiss(); cancelMetadataProbe(false); updater.cancel(); cancelPairing(); if (diagnosticsDialog != null) diagnosticsDialog.dismiss(); if (discovery != null) { discovery.cancel(); discovery = null; scanButton.setEnabled(true); discoveryStatus.setText("Scan stopped. Choose Find nearby PCs to try again."); } super.onStop(); }
+    @Override protected void onStop() { if (routeDialog != null) routeDialog.dismiss(); if (usbCable != null) usbCable.stopped(); if (trustedDevices != null) trustedDevices.cancel(); if (overflowMenu != null) overflowMenu.dismiss(); cancelMetadataProbe(false); updater.cancel(); cancelPairing(); if (diagnosticsDialog != null) diagnosticsDialog.dismiss(); stopSearch(); super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); }
-    @Override protected void onDestroy() { if (usbCable != null) usbCable.cancel(); if (trustedDevices != null) trustedDevices.cancel(); cancelMetadataProbe(false); cancelPairing(); if (updater != null) updater.close(); if (updateDialog != null) updateDialog.dismiss(); if (aboutDialog != null) aboutDialog.dismiss(); if (settingsDialog != null) { settingsDialog.setOnDismissListener(null); settingsDialog.dismiss(); } super.onDestroy(); }
+    @Override protected void onDestroy() { if (routeDialog != null) routeDialog.dismiss(); if (usbCable != null) usbCable.cancel(); if (trustedDevices != null) trustedDevices.cancel(); cancelMetadataProbe(false); cancelPairing(); if (updater != null) updater.close(); if (updateDialog != null) updateDialog.dismiss(); if (aboutDialog != null) aboutDialog.dismiss(); if (settingsDialog != null) { settingsDialog.setOnDismissListener(null); settingsDialog.dismiss(); } super.onDestroy(); }
 }

@@ -65,23 +65,33 @@ release on physical disconnect remain separate acceptance tests.
 
 ## Pair a remembered headset
 
-1. Before starting the Linux server, enable **Connection → Remember headsets**.
-   Start sharing. Open **Pair a headset** on the connection page. If this is a
-   new install and the app was closed before creating a key, explicitly toggle
-   the switch on again. An absent or broken saved key never silently re-pairs.
-2. Choose the PC or enter its address in Quest. Select **Remembered PCs** →
-   **Remember this PC**. Verify the entire comparison code on both displays;
-   reject on either screen if any digit differs. No code is kept for later.
-3. On later launches, start sharing on the PC and select the PC in
-   **Remembered PCs**. The short ID is only a label. If its address changed,
-   select the new endpoint in the launcher first and choose **Try current
-   address** on the remembered device. Only an authenticated connection
-   updates the address hint. The three panels and metadata probe each perform
-   their own handshake. Previously saved manual profiles stay separate.
+1. On Linux open **Connect**, choose the connection type and turn on
+   **Remember headsets**. For USB, first approve USB networking on Quest.
+   Choose **Start sharing** and pick the screen. When **Listening** appears,
+   choose **Pair a headset** on the same page for a new headset.
+2. On Quest choose **Local network → Connect or remember**, **USB cable →
+   Connect to USB PC** or **Private VPN → Connect via VPN**. If no keys have
+   been saved, comparison starts automatically after selecting the PC. If
+   asked, choose **Pair a new PC**. Compare **all ten digits** and confirm on
+   both devices only if they match. Reject any unexpected request. The
+   comparison code is not a login or a token to save.
+3. To reconnect, leave remembering on, start sharing and select the PC.
+   **Remembered PCs** uses the last LAN address. A VPN address is stored
+   separately under **Private VPN → Remembered VPN PCs**. On USB first approve
+   the new link. If the address changed or several identities are available,
+   select the current endpoint and choose **Connect to** with the short PC ID
+   shown on Linux. The ID is a label, not proof of identity. Each screen and
+   metadata probe verifies the saved identity. Only an authenticated connection
+   updates the address hint. [Manual token profiles](PAIRING.md) remain separate.
 4. Revoke a headset on the PC with **Forget** → **Disconnect and forget**.
    On Quest, **Forget** deletes the local key, not the PC's access list.
    If pairing was interrupted after host approval, revoke the stale entry
    there as well. Remote input is still opt-in per PC session.
+
+If startup fails because the USB or VPN link is absent, fix the link before
+trying again. A missing, previously saved PC identity is never regenerated
+silently. Restore the original store if possible. **Set up a new PC identity**
+is an explicit reset when no store exists and requires pairing again.
 
 The optional launcher test takes a local server binary: run
 `python3 tests/trust/launcher.py build/src/streamer/metuxa-server`.

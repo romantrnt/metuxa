@@ -48,6 +48,15 @@ public final class UpdateTests {
         reject(()->verify(new byte[UpdateManifest.MAX_MANIFEST+1]));
         reject(()->verify(new byte[0]));
         for(String changed:new String[]{PAYLOAD+"\n",PAYLOAD.replace("version_code=4","version_code=04"),PAYLOAD.replace("version=0.3.0","version=0.03.0"),PAYLOAD.replace("android_size=123","android_size=268435457"),PAYLOAD.replace("linux_size=456","linux_size=536870913"),PAYLOAD.replace("android_size=123","android_size=0"),PAYLOAD.replace("version_code=4","version_code=2147483648"),PAYLOAD.replace("protocol_min=5","protocol_min=6"),PAYLOAD.replace("android_sha256=","android_sha256=F"),PAYLOAD.replace("version=0.3.0","version=../../evil"),PAYLOAD.replace("\n","\r\n"),PAYLOAD.replace("linux_size=456","android_size=456")}) reject(()->verify(signed(changed)));
+        // Protocol stays at 5. Both counters must advance for an in-place release update.
+        String release051=PAYLOAD.replace("version=0.3.0","version=0.5.1").replace("version_code=4","version_code=9");
+        byte[] next=signed(release051);
+        if(!UpdateManifest.verifyWithKey(next,"0.5.0",8,5,publicKey).isCurrent("0.5.1",9))throw new AssertionError("0.5.0 cannot update to 0.5.1"); checks++;
+        if(!UpdateManifest.verifyPolicy(next,"0.5.1",9,5,publicKey,true).isCurrent("0.5.1",9))throw new AssertionError("0.5.1 exact current not recognized"); checks++;
+        reject(()->UpdateManifest.verifyWithKey(next,"0.5.1",9,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(signed(release051.replace("version_code=9","version_code=8")),"0.5.0",8,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(signed(release051.replace("version=0.5.1","version=0.5.0")),"0.5.0",8,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(signed(release051.replace("version=0.5.1","version=0.5.1-pilot")),"0.5.0",8,5,publicKey));
         // Repeated verification leaves no mutable operation state or reusable trust flag.
         for(int i=0;i<100;i++) { verify(valid); reject(()->verify(tampered)); }
         UpdateOperationState state=new UpdateOperationState();

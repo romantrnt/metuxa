@@ -115,20 +115,27 @@ final class TrustedChannel {
     }
     static String enroll(Identity newClient,InetSocketAddress endpoint,SocketBinding binding,Confirmation approval)
             throws IOException,GeneralSecurityException {
-        if(approval==null || endpoint==null || endpoint.isUnresolved()) throw new IOException("Missing confirmed endpoint");
+        if(approval==null || endpoint==null || endpoint.isUnresolved())
+            throw ConnectionFailure.at(null, ConnectionFailure.Stage.REACH_PC);
         byte[] random=new byte[32];
+        ConnectionFailure.Stage phase=ConnectionFailure.Stage.LOCAL_KEY;
         long deadline=System.nanoTime()+60_000_000_000L;
         // Unpinned channel is quarantined: no stream, metadata, input or reusable secret.
         try(SSLSocket peer=socket(newClient,null)) {
+            phase=ConnectionFailure.Stage.ROUTE;
             if(binding!=null) binding.bind(peer);
+            phase=ConnectionFailure.Stage.REACH_PC;
             peer.setSoTimeout(5000);
             peer.setTcpNoDelay(true);
             peer.connect(endpoint,3000);
+            phase=ConnectionFailure.Stage.REMEMBERED_TLS;
             peer.startHandshake();
             peer.setSoTimeout(500);
             X509Certificate leaf=(X509Certificate)peer.getSession().getPeerCertificates()[0];
             String hostPin=PairingCode.hex(sha(leaf.getPublicKey().getEncoded()));
+            phase=ConnectionFailure.Stage.VERIFY_PC;
             approval.checkHost(hostPin);
+            phase=ConnectionFailure.Stage.LOCAL_KEY;
             MessageDigest hash=MessageDigest.getInstance("SHA-256");
             hash.update("metuxa-pair2-mutual-tls\0".getBytes(StandardCharsets.US_ASCII));
             hash.update(sha(leaf.getEncoded()));
@@ -137,6 +144,7 @@ final class TrustedChannel {
             new SecureRandom().nextBytes(random);
             String nonce=PairingCode.hex(random);
             SecureTransport.LineReader input=new SecureTransport.LineReader(peer.getInputStream());
+            phase=ConnectionFailure.Stage.REMEMBERED_PAIRING;
             send(peer,"PAIR2 "+PairingCode.commitment(transcript,nonce));
             String[] challenge=read(input,deadline).split(" ",-1);
             if(challenge.length!=3 || !"PAIR_CHALLENGE2".equals(challenge[0]) ||
@@ -145,14 +153,18 @@ final class TrustedChannel {
             String digits=PairingCode.comparison(transcript,nonce,challenge[2],challenge[1]);
             send(peer,"PAIR_REVEAL2 "+nonce);
             if(!"PAIR_WAIT2".equals(read(input,deadline))) throw new IOException("PC refused pairing");
+            phase=ConnectionFailure.Stage.COMPARE;
             approval.show(digits);
             if(!"PAIR_READY2".equals(read(input,deadline))) throw new IOException("PC did not confirm pairing");
             long remaining=(deadline-System.nanoTime())/1_000_000L;
             if(remaining<=0 || !approval.await(remaining) || deadline-System.nanoTime()<=0)
                 throw new IOException("Pairing not confirmed");
+            phase=ConnectionFailure.Stage.FINISH;
             send(peer,"PAIR_CONFIRM2");
             if(!"PAIRED2".equals(read(input,deadline))) throw new IOException("PC did not remember the headset");
             return hostPin;
+        } catch (Exception failure) {
+            throw ConnectionFailure.at(failure, phase);
         } finally { Arrays.fill(random,(byte)0); }
     }
 }

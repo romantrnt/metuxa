@@ -41,6 +41,100 @@ public class ThemeRenderTest {
     @Test public void narrowLauncher() throws Exception { exercise("narrow", 480, 1000, 1f); }
     @Test public void largeFontLauncher() throws Exception { exercise("large-font", 360, 800, 1.5f); }
 
+    @Test public void connectionActionsAreVisibleAndDiscoveryNeverDials() throws Exception {
+        for (int[] size : new int[][] {{1280,720,100},{1280,720,150},{640,360,150},{360,225,150}}) {
+            int width = size[0], height = size[1];
+            RuntimeEnvironment.setQualifiers("w" + width + "dp-h" + height + "dp-mdpi");
+            RuntimeEnvironment.setFontScale(size[2] / 100f);
+            android.app.Application app = RuntimeEnvironment.getApplication();
+            new AppSettings(app).preferences.edit().clear().commit();
+            ConnectionCoordinator.INSTANCE.disconnect();
+            ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class,
+                    new Intent(app, MainActivity.class).putExtra("manage", true));
+            MainActivity activity = controller.create().get();
+            ReflectionHelpers.setField(activity, "scanned", true);
+            controller.start().resume().visible();
+            try {
+                ScrollView scroll = (ScrollView)((ViewGroup)activity.findViewById(android.R.id.content)).getChildAt(0);
+                layout(scroll, width, height);
+                for (String field : new String[] {"host", "port", "token", "fingerprint"}) {
+                    EditText input = ReflectionHelpers.getField(activity, field);
+                    assertFalse("Manual " + field + " must not open the keyboard", input.isShown() || input.hasFocus());
+                }
+                for (String action : new String[] {"Local network", "USB cable", "Private VPN"}) {
+                    Button route = findDescription(scroll, action, Button.class);
+                    assertNotNull(action, route);
+                    assertInViewport(scroll, route);
+                }
+                // Synthetic hints from the released and updated wire formats.
+                // Discovery may suggest a route but never starts a handshake.
+                DiscoveryClient first = ReflectionHelpers.callInstanceMethod(activity, "prepareSearch");
+                DiscoveryClient.Listener stale = scanResults(activity, first);
+                DiscoveryClient current = ReflectionHelpers.callInstanceMethod(activity, "prepareSearch");
+                DiscoveryClient.Listener results = scanResults(activity, current);
+                stale.found(new HostEndpoint("192.0.2.9", 7878), 2, "Old result");
+                stale.complete("Stale");
+                assertNull(find(scroll, "Old result", TextView.class));
+                assertSame(current, ReflectionHelpers.getField(activity, "discovery"));
+                results.found(new HostEndpoint("192.0.2.10", 7878), 2, "Desk", discoveryHint(6));
+                results.found(new HostEndpoint("192.0.2.11", 7878), 2, "B".repeat(64), discoveryHint(13));
+                results.found(new HostEndpoint("192.0.2.12", 7878), 1, "Other");
+                results.complete("Complete");
+                layout(scroll, width, height);
+                Button connect = find(scroll, "Connect or remember", Button.class);
+                assertNotNull(connect);
+                if (width >= 640) assertInViewport(scroll, connect);
+                save(scroll, "connect-" + width + "x" + height + "-" + size[2]);
+
+                inspectControls(scroll, width);
+                assertNotNull(find(scroll, "Pair once", Button.class));
+                assertNull(ConnectionCoordinator.INSTANCE.current());
+                assertNull(ReflectionHelpers.getField(activity, "discovery"));
+                assertTrue(find(scroll, "Choose pairing mode", Button.class).performClick());
+                AlertDialog mode = ShadowAlertDialog.getLatestAlertDialog();
+                assertTrue(mode.isShowing());
+                View chooser = mode.getWindow().getDecorView();
+                layout(chooser, Math.min(560, width - 32), Math.min(420, height - 30));
+                assertNotNull(find(chooser, "Yes, connect or remember", Button.class));
+                assertNotNull(find(chooser, "No, pair once", Button.class));
+                inspectControls(chooser, width);
+                mode.cancel(); Shadows.shadowOf(Looper.getMainLooper()).idle();
+                assertNull(ConnectionCoordinator.INSTANCE.current());
+
+                scroll.scrollTo(0, scroll.getChildAt(0).getHeight());
+                String text = ConnectionFailure.Stage.COMPARE.display();
+                ReflectionHelpers.callInstanceMethod(activity, "showStatus",
+                        ReflectionHelpers.ClassParameter.from(String.class, text),
+                        ReflectionHelpers.ClassParameter.from(boolean.class, true));
+                layout(scroll, width, height);
+                scroll.getViewTreeObserver().dispatchOnPreDraw();
+                TextView error = find(scroll, text, TextView.class);
+                assertNotNull(error);
+                assertTrue("Connection failure must not remain above the viewport", error.getLocalVisibleRect(new Rect()));
+            } finally {
+                controller.pause().stop().destroy();
+            }
+        }
+    }
+    private static void assertInViewport(ScrollView scroll, View button) {
+        Rect bounds = new Rect(0, 0, button.getWidth(), button.getHeight());
+        scroll.offsetDescendantRectToMyCoords(button, bounds);
+        bounds.offset(-scroll.getScrollX(), -scroll.getScrollY());
+        assertTrue("Action is clipped: " + ((TextView)button).getText() + " " + bounds,
+                bounds.left >= 0 && bounds.top >= 0 && bounds.right <= scroll.getWidth() && bounds.bottom <= scroll.getHeight());
+    }
+    private static LanDiscoveryOffer.Hint discoveryHint(int flags) {
+        int cookie = LanDiscoveryOffer.cookie(1);
+        java.nio.ByteBuffer packet = java.nio.ByteBuffer.allocate(88).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        packet.put(LanDiscoveryOffer.probe(cookie)).putShort(12, (short)7878).putShort(14, (short)2);
+        packet.putInt(80, cookie).putInt(84, flags);
+        return LanDiscoveryOffer.parse(packet.array(), 0, packet.capacity(), cookie).hint;
+    }
+    private static DiscoveryClient.Listener scanResults(MainActivity activity, DiscoveryClient current) {
+        return ReflectionHelpers.callInstanceMethod(activity, "scanResults",
+                ReflectionHelpers.ClassParameter.from(DiscoveryClient.class, current));
+    }
+
     @Test public void usbOnlyBindsTheRequestedLinkAndClosesOnDisconnect() throws Exception {
         android.net.NetworkRequest spec = UsbNetwork.spec();
         assertTrue(spec.hasTransport(android.net.NetworkCapabilities.TRANSPORT_USB));
@@ -92,9 +186,12 @@ public class ThemeRenderTest {
             View root = ((ViewGroup) controller.get().findViewById(android.R.id.content)).getChildAt(0);
             layout(root, 480, 900);
             Button trusted = find(root, "Remembered PCs", Button.class);
-            assertNotNull(trusted); assertNotNull(find(root, "Saved PCs", Button.class));
+            assertNotNull(trusted);
+            Button profiles = find(root, "Saved token profiles", Button.class);
+            assertNotNull(profiles); assertNotSame(trusted, profiles);
+            assertTrue(trusted.isShown()); assertFalse("Manual tokens are optional", profiles.isShown());
             assertNotNull(find(root, "USB cable", Button.class));
-            assertNotNull(find(root, "Internet · private VPN", Button.class));
+            assertNotNull(find(root, "Private VPN", Button.class));
             trusted.performClick();
             Button forget = null;
             for (int i=0; i<100 && forget==null; i++) {
@@ -172,7 +269,7 @@ public class ThemeRenderTest {
         File path = new File(context.getCacheDir(), "identity-test.apk");
         java.lang.reflect.Method verify = UpdateManager.class.getDeclaredMethod("verifyArchive", File.class, UpdateManifest.class); verify.setAccessible(true);
         try (UpdateManager updater = new UpdateManager(context)) {
-            for (String id : new String[] {"dev.metuxa.quest", "com.metashare.client", "io.github.romantrnt.other"}) {
+            for (String id : new String[] {"dev.metuxa.quest", "com.metashare.client", "io.github.romantrnt.metuxa.pilot", "io.github.romantrnt.other"}) {
                 archive.packageName = id; Shadows.shadowOf(context.getPackageManager()).setPackageArchiveInfo(path.getAbsolutePath(), archive);
                 assertArchiveRejected(verify, updater, path, manifest, "APK identity/version does not match signed release");
             }

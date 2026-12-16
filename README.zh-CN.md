@@ -8,7 +8,11 @@
 
 **让 Linux 桌面触手可及。在 Meta Quest 中。**
 
-<img src="docs/assets/showcase/cover.webp" width="1280" alt="Metuxa 的 Linux 和 Meta Quest 界面">
+  <img src="data/branding/metuxa-tux.png" alt="Tux holding the blue Meta infinity symbol" width="30%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/metuxa-wordmark-dark.svg">
+    <img src="docs/assets/metuxa-wordmark-light.svg" alt="metuxa" width="45%">
+  </picture>
 
 [![Release: v0.5.0](https://img.shields.io/badge/Release-v0.5.0-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-4F627B?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2664DB?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
 
@@ -20,38 +24,47 @@ metuxa 将 Linux 桌面带入 Horizon Home 中可调整大小的普通窗口。P
 
 本项目独立延续自 [MetaShare](https://github.com/makemake-kbo/metashare)，保留原始 Git 历史和 MIT 版权声明。
 
-[安装](#install) · [新功能](#whats-new) · [从源码构建](docs/BUILD.md)
+[安装 0.5.0](#install) · [开发版](#whats-new) · [从源码构建](docs/BUILD.md)
 
-请在两台设备上都安装 0.5.0。[SHA-256 校验值](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [发布源码 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
+使用正式版时，请在两台设备上都安装 0.5.0。[SHA-256 校验值](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [发布源码 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
 
 <a name="whats-new"></a>
 
-## 0.5.0 新功能
+## 如何连接开发版
 
-首次核对配对码后，头显和电脑会记住对方。电脑的地址变了也可以验证身份。用 0.5.0 开始共享前，请先选择连接方式。USB 和 VPN 模式必须启用 **Connection → Remember headsets**，局域网模式可选。
+请用同一份源码构建电脑端和头显端。[0.5.0 正式版](#install) 仍使用旧界面。下图是新版 Linux 与 Quest 的界面测试，设备和地址为示例，并非实机串流录像。
 
 <p align="center">
-  <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" alt="已选择 USB 连接并启用记住头显" width="48%"></a>
-  <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" alt="专用 VPN 下已记住的头显和 Forget 按钮" width="48%"></a>
+  <a href="docs/assets/quest-launcher.png"><img src="docs/assets/quest-launcher.png" width="900" alt="Quest 启动器显示三种连接方式"></a>
 </p>
 
-Metuxa Linux 0.5.0，截图中的设备标识和地址是示例。点击可查看原图。
-
-| 使用场景 | Linux 端的 **Connection** | Quest 端 |
+| 连接方式 | 先做什么 | Quest 端 |
 | --- | --- | --- |
-| 同一局域网 | **Local network** | 点击 **Find nearby PCs**，或输入电脑地址和端口。 |
-| 在电脑旁 | **USB cable** | **先在头显上打开 USB cable**，使用数据线并允许 USB 网络连接。选择电脑或输入它的 IPv6 链路本地地址。 |
-| 不在同一网络 | **Internet · private VPN** | 加入同一个专用 VPN，输入电脑的 VPN 地址，再选择 **Internet · private VPN**。 |
+| **Local network** | 让两台设备连接同一个局域网，先在电脑上操作。 | 选择 **Local network**，在目标电脑下点击 **Pair once** 或 **Connect or remember**。 |
+| **USB cable** | 先在头显上操作。接上数据线，选择 **USB cable**，允许 USB 网络连接，并保持搜索窗口打开。 | 电脑开始共享后选择 **Connect to USB PC**。手动输入地址只是备用方式。 |
+| **Private VPN** | 让两台设备加入同一个专用 VPN，先在电脑上操作。 | 选择 **Private VPN**，然后打开 **Remembered VPN PCs**，或输入电脑的 VPN 内网地址。 |
+
+1. 在 Linux 端打开 **Connect**，在 **Connect via** 中选择相同的连接方式。使用 USB 或 VPN 时必须开启 **Remember headsets**。在局域网上，只有希望下次无需再次配对时才需要开启。远程控制需要单独授权。
+2. 点击 **Start sharing**，选择屏幕，等待状态变为 **Listening**。如果是新头显，先在此页面点击 **Pair a headset**，再去头显上选择电脑。
+3. 在 Quest 上按表格操作。若出现设备列表，选择 Linux 上显示的电脑 ID，或点击 **Pair a new PC**。首次配对请核对**全部十位数字**，只有完全一致才在两端确认。拒绝任何未主动发起的请求。
+
+如果看到 **Choose pairing mode**，请根据电脑的 **Remember headsets** 设置作答。已记住的设备不同于[手动令牌配置](docs/PAIRING.md)。要撤销访问权限，请在 Linux 端选择 **Forget → Disconnect and forget**。[电脑地址改变后如何重连](docs/TRUST.md)
 
 USB 需要头显支持 CDC-NCM，且 Linux 上有可用的 NCM 接口。能充电或能用 ADB 不代表已建立 USB 网络。互联网模式需要 Android 13 或更高版本，还需要事先配置好专用隧道，例如通过自己的 VPS。Metuxa 不会部署中继或配置端口转发。拔线或隧道中断后，请手动重新连接。[连接条件与排查](docs/ROUTING.md)
 
 <details>
-<summary><strong>记住设备、重新连接和撤销访问</strong></summary>
+<summary><strong>连接过程中电脑和头显上的界面</strong></summary>
 
-1. 在 Linux 端启用 **Connection → Remember headsets**。点击 **Start server**，允许共享，再打开 **Pair headset → Pair a headset**。
-2. 在 Quest 上选择电脑。使用局域网时先打开 **Remembered PCs**。点击 **Remember this PC**，核对两端的**全部十位数字**，仅在完全一致时分别确认。
-3. 下次开始共享后，在相应连接方式下选择已记住的电脑，无需重新核对配对码。如果局域网地址变了，使用 **Try current address**。**Saved PCs** 中的旧连接配置不能代替身份验证。远程控制仍需另行授权。
-4. 要撤销某台头显的访问权，请在电脑上选择 **Forget → Disconnect and forget**。在 Quest 上点击 **Forget** 只会删除本地密钥。密钥丢失后请重新配对。[配对原理](docs/TRUST.md)
+<p align="center">
+  <a href="docs/assets/connection-usb.png"><img src="docs/assets/connection-usb.png" width="48%" alt="已选择 USB 并开启头显记忆功能"></a>
+  <a href="docs/assets/remembered-headsets.png"><img src="docs/assets/remembered-headsets.png" width="48%" alt="专用 VPN 模式下记住的头显"></a>
+</p>
+<p align="center">
+  <a href="docs/assets/quest-usb.png"><img src="docs/assets/quest-usb.png" width="48%" alt="Quest 已通过 USB 找到电脑"></a>
+  <a href="docs/assets/compare-code.png"><img src="docs/assets/compare-code.png" width="48%" alt="配对时显示核对码"></a>
+</p>
+
+设备名称和地址不能证明身份。十位数字只需两端核对，无须在头显上输入。
 
 </details>
 
@@ -85,13 +98,13 @@ chmod +x metuxa-0.5.0-x86_64.AppImage
 
 **从旧版本升级？** 从官方 0.4.2 升级时，请使用应用的 **Updates** 设置，或在仅连接一台已授权头显时运行 `adb install -r metuxa-0.5.0-arm64-v8a.apk`。不要卸载应用来绕过签名错误。旧包 `dev.metuxa.quest` 可以与新版本共存，其设置不会迁移。[更新与回退](docs/UPDATES.md)
 
-### 配对并共享
+### 在 0.5.0 正式版中配对并共享
 
-1. 在 **Connection** 中选择连接方式。建议先选择一个屏幕和 **Balanced**。只有在需要远程输入时才启用 **Allow remote control**。
-2. 点击 **Start server**，在系统对话框中选择屏幕或窗口。如果取消，应用不会开始共享。
-3. 使用 **Local network** 时，在 Quest 端选择 **Find nearby PCs** 或输入电脑地址和端口（通常为 **7878**）。有线或 VPN 连接请使用 **USB cable** 或 **Internet · private VPN**。
-4. 电脑端打开 **Pair headset → Pair a headset**，核对全部十位数字后在两端确认。希望下次无需新配对码，请先启用 **Remember headsets**；USB 和 VPN 必须启用该选项。旧客户端可使用 **Manual pairing (older clients)**。
-5. **Disconnect all** 关闭头显会话，**Stop server** 停止共享。**Forget → Disconnect and forget** 可撤销已记住头显的访问权。
+1. 使用 USB 时先接上数据线，在 Quest 上打开 **USB cable** 并批准 USB 网络请求。使用 **Internet · private VPN** 时，让两台设备先加入同一个专用 VPN。
+2. 在 Linux 端打开 **Stream → Connection**，选择相同的连接方式。使用 USB 或 VPN 时请开启 **Remember headsets**，局域网可选。远程控制需要单独授权。
+3. 点击 **Start server**，选择屏幕。等服务器开始监听后，为新头显打开 **Pair headset → Pair a headset**。
+4. 使用局域网时，在 Quest 上点击 **Find nearby PCs** 并选择电脑。若开启了记忆功能，请选择 **Remembered PCs → Remember this PC**，而不是 **Connect**。若未开启，则选择 **Connect**。使用 USB 时选择电脑，若搜索失败则输入电脑的链路本地 IPv6 地址和端口。VPN 模式请使用电脑的 VPN 内网地址。每次新配对都应核对全部十位数字后再确认。
+5. **Disconnect all** 关闭头显会话，**Stop server** 停止共享。若要撤销头显的访问权限，请在 Linux 端选择 **Forget → Disconnect and forget**。
 
 请不要转发配对码或将 Metuxa 端口暴露到公网。
 
@@ -107,17 +120,6 @@ chmod +x metuxa-0.5.0-x86_64.AppImage
 - **调整工作空间。** 受支持的虚拟显示器可切换横向或纵向，实体屏幕保持原有方向。顶部和底部控制栏可独立隐藏，还可选择主题、文字大小，并通过 **Controls** 访问面板操作。
 - **签名更新。** 在 GitHub 上检查更新，下载已验证的发行文件，并在应用内安装。Android 保留系统确认，Linux 保留备份。
 - **本地直连。** PC 与头显通过你的网络直接传输，无需云端中继或账户服务。
-
-<details>
-<summary><strong>旧版 Quest 启动器</strong></summary>
-
-<p align="center">
-  <img src="docs/assets/quest-launcher.png" alt="metuxa Android 启动器：中性深灰色配对和远程输入控件" width="900">
-</p>
-
-此图为 0.4.2 的 Quest 启动器。上方 Linux 界面为 0.5.0。
-
-</details>
 
 ## 设置和更新
 

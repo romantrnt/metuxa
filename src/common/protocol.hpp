@@ -40,7 +40,7 @@ inline constexpr char kDiscoveryMagic[8] = {'M', 'E', 'T', 'U',
 struct DiscoveryProbe {
     char magic[8];              // kDiscoveryMagic
     std::uint32_t version;      // kProtocolVersion
-    std::uint32_t client_caps;  // reserved (was ClientCaps bitfield); ignored
+    std::uint32_t client_caps;  // 0 for legacy; tagged scan cookie requests auth hints
 } __attribute__((packed));
 
 // Streamer's unicast reply back to the probing client.
@@ -52,6 +52,26 @@ struct DiscoveryOffer {
     std::uint16_t monitor_count;  // number of available monitors (0 → 1)
     char host_name[64];           // human-readable, NUL-terminated
 } __attribute__((packed));
+
+// Optional LAN discovery extension, sent only to a probe with a tagged scan
+// cookie. It neither authenticates the PC nor authorizes a connection. Legacy
+// clients get the same 80-byte offer and legacy hosts ignore client_caps.
+inline constexpr std::uint32_t kAuthOfferCookieMask = 0xffff0000;
+inline constexpr std::uint32_t kAuthOfferCookieTag = 0x4d580000;
+constexpr bool requests_auth_offer(std::uint32_t cookie) {
+    return (cookie & kAuthOfferCookieMask) == kAuthOfferCookieTag &&
+           (cookie & ~kAuthOfferCookieMask) != 0;
+}
+enum class DiscoveryAuthMode : std::uint32_t { kUnknown=0, kTemporary=1, kRemembered=2 };
+inline constexpr std::uint32_t kDiscoveryPairingKnown = 4;
+inline constexpr std::uint32_t kDiscoveryPairingOpen = 8;
+struct DiscoveryAuthOffer {
+    DiscoveryOffer legacy;
+    std::uint32_t scan_cookie;
+    std::uint32_t auth_hint_flags;
+} __attribute__((packed));
+static_assert(sizeof(DiscoveryProbe) == 16 && sizeof(DiscoveryOffer) == 80 &&
+              sizeof(DiscoveryAuthOffer) == 88);
 
 // Video codec enum — selects the RTP packetizer / MediaCodec decoder.
 // Negotiation moved to the TCP handshake in v4; this enum is shared by the

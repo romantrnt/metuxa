@@ -72,6 +72,12 @@ void PairingGate::tick_locked() {
     if(active_ && now>=active_->deadline) finish_locked("expired");
 }
 void PairingGate::tick() { std::lock_guard lock(mutex_); tick_locked(); }
+std::optional<bool> PairingGate::discovery_window_hint(bool remember) {
+    std::unique_lock lock(mutex_, std::try_to_lock);
+    if (!lock.owns_lock()) return std::nullopt;
+    return armed_ && !active_ && remember_ == remember && attempts_ < 10 &&
+           Clock::now() < window_deadline_;
+}
 bool PairingGate::arm(bool remember) {
     std::lock_guard lock(mutex_); tick_locked();
     const char* reason=active_?"busy":attempts_>=10?"limit":

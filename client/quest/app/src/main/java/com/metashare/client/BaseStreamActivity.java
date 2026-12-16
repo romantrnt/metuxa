@@ -116,7 +116,7 @@ abstract class BaseStreamActivity extends Activity implements RemoteSurfaceView.
         try {
             stream.configure(connection.endpoint.host, connection.endpoint.port, connection.pin, connection.token, primary() && connection.audio, connection.remembered);
             forwarder.setSession(stream); stream.start();
-        } catch (RuntimeException e) { stopStream(); showStatus("Cannot start this connection. Check the PC address and pairing details in Settings."); }
+        } catch (RuntimeException e) { stopStream(); showStatus("Cannot start this connection. Return to metuxa and check the selected PC and pairing mode."); }
     }
     private void stopStream() {
         ++streamEpoch;

@@ -54,6 +54,23 @@ def regression_tests(temp):
     reject(m.unpack, path, "0" * 64, temp / "bad-checksum", sha, platform)
     reject(m.unpack, path, digest, temp / "bad-source", "b" * 40, platform)
     reject(m.unpack, path, digest, temp / "bad-platform", sha, "appimage")
+    payload = b"test payload"
+    old_name = "metuxa-0.5.0-arm64-v8a-unsigned.apk"
+    old_meta = m.metadata(sha, platform).replace(b"0.5.1", b"0.5.0").replace(b"version_code=9", b"version_code=8")
+    def old_release(entries):
+        entries[0] = ("BUILD.txt", old_meta)
+        entries[1] = (old_name, payload)
+        entries[2] = ("SHA256SUMS", "".join(
+            f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in entries[:2]).encode("ascii"))
+    old_zip, old_digest = fixture(temp, old_release)
+    reject(m.unpack, old_zip, old_digest, temp / "stale-0.5.0", sha, platform)
+    def old_metadata_same_name(entries):
+        old_release(entries)
+        entries[1] = (m.RAW, payload)
+        entries[2] = ("SHA256SUMS", "".join(
+            f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in entries[:2]).encode("ascii"))
+    old_zip, old_digest = fixture(temp, old_metadata_same_name)
+    reject(m.unpack, old_zip, old_digest, temp / "stale-meta-0.5.0", sha, platform)
     link = zipfile.ZipInfo(m.RAW)
     link.create_system = 3
     link.external_attr = (stat.S_IFLNK | 0o777) << 16

@@ -55,7 +55,7 @@ for name in ['meson.build','meson_options.txt']:
 runtime = ('Reused verified Metuxa v0.4.2 Type 2 loader; see runtime-provenance.txt'
            if (work/'runtime-provenance.txt').exists() else
            'Runtime rebuilt locally from pinned official AppImage source, not an official signed AppImage binary')
-(metadata/'BUILD-INFO.txt').write_text('metuxa 0.5.0 x86_64 AppImage\nUbuntu 24.04 baseline, host glibc >= 2.39\nFFmpeg GPLv3 configuration; nonfree disabled\n' + runtime + '\nCorresponding source: metuxa-0.5.0-source.tar.gz AND metuxa-0.5.0-dependency-sources.tar.gz in the same release\n')
+(metadata/'BUILD-INFO.txt').write_text('metuxa 0.5.1 x86_64 AppImage\nUbuntu 24.04 baseline, host glibc >= 2.39\nFFmpeg GPLv3 configuration; nonfree disabled\n' + runtime + '\nCorresponding source: metuxa-0.5.1-source.tar.gz AND metuxa-0.5.1-dependency-sources.tar.gz in the same release\n')
 files=[]
 for p in sorted(app.rglob('*')):
     if p.is_file() and p.name!='FILES.sha256':

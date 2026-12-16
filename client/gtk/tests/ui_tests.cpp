@@ -167,6 +167,8 @@ struct ControlUiTest {
         };
         if (!window.get_mapped() || window.get_width() < 1 || window.get_height() < 1)
             return wait_for_paint("not mapped or sized");
+        if (g_getenv("METUXA_TEST_COMPACT") && window.gobj() == GTK_WIDGET(w.gobj()))
+            check(window.get_width() <= 620 && window.get_height() <= 700, "compact layout must not grow beyond its viewport");
         auto* native = gtk_widget_get_native(window.gobj());
         auto* renderer = native ? gtk_native_get_renderer(native) : nullptr;
         if (!renderer || !gsk_renderer_is_realized(renderer)) return wait_for_paint("renderer not ready");
@@ -191,7 +193,7 @@ struct ControlUiTest {
             check(w.get_title() == "metuxa 🐧", "stable visible application title");
             check(!w.stack_.get_child_by_name("preferences"), "Settings is not a navigation tab");
             { auto* pages = gtk_stack_get_pages(w.stack_.gobj());
-              check(g_list_model_get_n_items(G_LIST_MODEL(pages)) == 3, "only Stream, Pair headset and Activity tabs");
+              check(g_list_model_get_n_items(G_LIST_MODEL(pages)) == 2, "only Connect and Activity tabs");
               g_object_unref(pages); }
             check(w.menu_popover_.get_autohide(), "the normal overflow dismisses on an outside click");
             // Headless Weston has no wl_seat. GTK 4.14's Wayland backend
@@ -226,11 +228,11 @@ struct ControlUiTest {
             if (!snapshot("about", &w.about_window_)) { --navigation_step; return false; }
             w.open_about(); check(escape_window(w.about_window_), "Escape handled in About");
             check(!w.about_window_.get_visible() && w.stack_.get_visible_child_name() == "stream", "About dismissal preserves navigation");
-            w.stack_.set_visible_child("pair"); w.open_preferences(); return false;
+            w.stack_.set_visible_child("activity"); w.open_preferences(); return false;
         case 5:
             check(escape_window(w.preferences_window_), "Escape handled in Settings");
             check(!w.preferences_window_.get_visible(), "Escape dismisses Settings");
-            check(w.stack_.get_visible_child_name() == "pair", "Settings returns to the previous tab");
+            check(w.stack_.get_visible_child_name() == "activity", "Settings returns to the previous tab");
             w.stack_.set_visible_child("stream");
             w.menu_button_.popup(); w.menu_popover_.popdown(); return false;
         case 6:
@@ -272,9 +274,27 @@ struct ControlUiTest {
                   "choosing USB does not opt into trust or control");
             check(w.pair_route_.get_text().find("USB cable") != Glib::ustring::npos &&
                   !w.legacy_pairing_->get_visible(), "USB guidance offers no legacy fallback");
+            check(!w.start_button_.get_sensitive(), "USB needs explicit permission to remember");
             w.remember_.set_active(true);
             check(w.settings_.remember && w.request_new_identity_ && !w.settings_.remote_input,
                   "only explicit opt-in requests setup, without remote input");
+            check(w.start_button_.get_sensitive(), "Start is available after explicit opt-in");
+            // The streamer exits before opening any store when NCM is absent.
+            w.initializing_identity_ = true; w.request_new_identity_ = false;
+            w.on_event(R"({"state":"error","reason":"usb_setup","message":"private details"})");
+            w.on_exit(1 << 8, false);
+            check(w.request_new_identity_ && w.start_button_.get_sensitive() &&
+                  w.status_detail_.get_text().find("USB cable") != Glib::ustring::npos &&
+                  w.status_detail_.get_text().find("private details") == Glib::ustring::npos,
+                  "failed USB preflight permits retry and keeps actionable, safe status after exit");
+            w.request_new_identity_ = false; w.update_connection();
+            check(w.create_identity_.get_visible() && !w.start_button_.get_sensitive(),
+                  "a missing remembered identity must not silently be recreated");
+            w.on_event(R"({"state":"error","reason":"usb_setup"})");
+            check(!w.request_new_identity_, "a failure is not consent to create a PC identity");
+            g_signal_emit_by_name(w.create_identity_.gobj(), "clicked");
+            check(w.request_new_identity_ && w.start_button_.get_sensitive(), "explicit identity setup allows start");
+            w.had_error_ = false; w.session_error_.clear();
             w.start_button_.grab_focus();
             ++route_step; return false;
         case 1:
@@ -295,7 +315,11 @@ struct ControlUiTest {
             if (!snapshot("connection-vpn")) return false;
             std::string error;
             check(w.server_.start({self_path(), "--mock-trusted-server"}, error), "start test-only remembered peer");
-            w.update_actions(); ++route_step; return false;
+            w.update_actions();
+            w.on_event(R"({"type":"trusted_security","fingerprint":"af32c8d1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","endpoint":"192.0.2.10"})");
+            check(!w.pair_open_button_.get_sensitive() && !w.pairing_box_.get_visible(),
+                  "receiving a key before screen selection is not listener readiness");
+            ++route_step; return false;
         }
         case 4:
             if (w.pin_.empty() || !w.trusted_box_.get_visible() || !w.input_available_[0] ||
@@ -304,9 +328,17 @@ struct ControlUiTest {
                   "view-only remembered session neither enables nor displays input as active");
             check(!w.copy_code_.get_sensitive() && !w.legacy_pairing_->get_visible() &&
                   !w.settings_box_.get_sensitive(), "remembered path locks edits and withholds credentials");
-            w.stack_.set_visible_child("pair"); ++route_step; return false;
+            check(w.stack_.get_visible_child_name() == "stream" && w.pairing_box_.get_visible() &&
+                  !w.settings_box_.get_visible() && w.pair_open_button_.get_sensitive(),
+                  "ready server offers pairing on the original page");
+            ++route_step; return false;
         case 5: {
+            check(w.address_details_.get_expanded(), "private VPN must show the address without requiring discovery");
             if (!snapshot("remembered")) return false;
+            w.on_event(R"({"type":"pairing_window","open":true,"expires_seconds":60})");
+            check(w.pc_id_.get_visible() && w.pc_id_.get_text() == "PC  af32 c8d1",
+                  "PC ID remains visible while a new pairing window is open");
+            w.on_event(R"({"type":"pairing_window","open":false})");
             auto* button = find_button(GTK_WIDGET(w.trusted_box_.gobj()), "Forget");
             check(button, "remembered peer offers Forget");
             g_signal_emit_by_name(button, "clicked");
@@ -316,10 +348,11 @@ struct ControlUiTest {
         }
         case 6:
             if (w.server_.running()) return false;
-            check(!w.trusted_box_.get_visible() && w.pin_.empty(), "previous peers cleared on stop");
+            check(!w.trusted_box_.get_visible() && w.pin_.empty() && !w.pc_id_.get_visible() &&
+                  w.pc_id_.get_text().empty(), "previous peers and PC ID cleared on stop");
             w.stack_.set_visible_child("stream"); w.remember_.set_active(false); w.transport_.set_selected(0);
             check(w.discovery_.get_sensitive() && !w.request_new_identity_ && !w.settings_.remember &&
-                  w.legacy_pairing_->get_visible() && w.pair_route_.get_text().find("local network") != Glib::ustring::npos,
+                  w.legacy_pairing_->get_visible() && w.pair_route_.get_text().find("Local network") != Glib::ustring::npos,
                   "return to LAN restores optional manual pairing but no trust");
             ++route_step; return false;
         default: return true;
@@ -353,17 +386,35 @@ struct ControlUiTest {
             check(!w.settings_box_.get_sensitive() && w.live_input_.get_sensitive(), "running setting lock / live control");
             check(!w.pairing_code_.get_visibility() && w.copy_code_.get_sensitive(), "pairing code hidden, explicit copy available");
             // Screenshots use documentation-only addresses and synthetic credentials.
-            w.endpoints_.set_text("192.0.2.10:7878"); w.stack_.set_visible_child("pair"); ++step; break;
+            w.endpoints_.set_text("192.0.2.10:7878");
+            check(w.stack_.get_visible_child_name() == "stream" && !w.stack_.get_child_by_name("pair"),
+                  "no hidden pairing page");
+            ++step; break;
         case 2:
+            check(!w.address_details_.get_expanded(), "automatic discovery keeps manual addresses optional");
             if (!snapshot("pairing")) break;
             w.on_event("{\"type\":\"pairing_request\",\"id\":\"" + std::string(32, 'c') + "\",\"code\":\"12345 67890\",\"peer\":\"192.0.2.20\",\"expires_seconds\":60}");
             check(w.pair_request_box_.get_visible() && !w.pair_accept_.get_sensitive(), "approval requires explicit code comparison");
+            check(!w.pair_setup_.get_visible() && w.pair_heading_.get_text() == "Compare the code (60s)" &&
+                  w.status_detail_.get_text().find("Choose Pair") == Glib::ustring::npos, "one pairing decision at a time");
+            step = 20; break;
+        case 20:
+            if (!snapshot("compare-code")) break;
+            visible_control(w.pair_compared_); visible_control(w.pair_accept_);
+            w.text_scale_.set_value(150); step = 21; break;
+        case 21:
+            if (!snapshot("compare-large-text")) break;
+            visible_control(w.pair_heading_);
+            check(w.live_input_.get_height() <= w.live_input_.get_width(), "long text cannot stretch the remote control switch");
+            visible_control(w.pair_compared_); visible_control(w.pair_accept_);
+            w.text_scale_.set_value(100);
             w.pair_compared_.set_active(true); check(w.pair_accept_.get_sensitive(), "comparison enables exact request approval");
             w.on_event("{\"type\":\"pairing_closed\",\"id\":\"" + std::string(32, 'd') + "\",\"reason\":\"approved\"}");
             check(!w.pairing_id_.empty(), "stale pairing event ignored");
             w.on_event("{\"type\":\"pairing_closed\",\"id\":\"" + std::string(32, 'c') + "\",\"reason\":\"rejected\"}");
-            check(w.pairing_id_.empty() && !w.pair_request_box_.get_visible(), "pairing rejection clears controls");
-            w.live_input_.set_active(false); ++step; break;
+            check(w.pairing_id_.empty() && !w.pair_request_box_.get_visible() &&
+                  w.pair_setup_.get_visible() && w.pair_heading_.get_text().empty(), "rejection restores the pairing path");
+            w.live_input_.set_active(false); step = 3; break;
         case 3:
             if (w.input_active_[0]) break;
             check(!w.live_input_.get_active(), "live input block acknowledged");
@@ -372,10 +423,18 @@ struct ControlUiTest {
             if (!w.input_active_[0]) break;
             w.on_event(R"({"state":"connected"})");
             check(w.status_badge_.get_text() == "Connected", "authenticated connected status");
+            for (int monitor = 0; monitor < 3; ++monitor) {
+                w.on_event("{\"type\":\"stream\",\"monitor\":" + std::to_string(monitor) +
+                           ",\"width\":2560,\"height\":1440,\"fps\":90,\"codec\":\"hevc\",\"encoder\":\"nvidia\"}");
+            }
+            w.stack_.set_visible_child("activity"); w.text_scale_.set_value(150); step = 22; break;
+        case 22:
+            if (!snapshot("activity-large-text")) break;
+            w.stack_.set_visible_child("stream"); w.text_scale_.set_value(100);
             w.open_pcvr();
             for (const auto& action : w.pcvr_launch_) check(!action.get_sensitive(), "no XR launch during sharing");
             w.pcvr_window_.close();
-            w.open_preferences(); ++step; break;
+            w.open_preferences(); step = 5; break;
         case 5:
             if (!snapshot("settings", &w.preferences_window_)) break;
             w.preferences_window_.close();

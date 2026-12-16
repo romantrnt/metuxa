@@ -6,7 +6,17 @@ use that same device identity. The instructions below describe session-only LAN.
 
 ## One PC launch
 
-On the PC, start metuxa and choose **Pair a headset**. On Quest, select the PC and choose **Connect** with the manual fingerprint and token fields empty. Both screens show a code such as `04159 21357`. Compare every digit, then confirm on both screens. Reject either screen if the codes differ or you did not start the request.
+In the development build use **Connect → Local network** on Linux. Leave
+**Remember headsets** off for a temporary session. Choose **Start sharing**,
+select a display or window, wait for **Listening**, then choose **Pair a
+headset** on the same page. On Quest choose **Local network → Pair once**
+under the PC. For a legacy result or a manually entered address, choose **No,
+pair once** when asked if remembering is enabled.
+
+Both screens show a code such as `04159 21357`. Compare every digit, then
+confirm on both screens. On Linux, check **I compared all 10 digits on my
+headset** before confirming. Reject either screen if the codes differ or
+you did not start the request. No typing is necessary.
 
 The PC opens pairing for 60 seconds. One request uses that window. A failed, rejected or cancelled request needs a new window; the app does not retry pairing automatically. There can be only one pending request across all monitors. The PC admits at most ten requests per server run and requires two seconds between attempts. Stop and Start creates a new certificate and revokes the old token.
 
@@ -73,6 +83,12 @@ Only an exact, live, displayed request identifier can be approved. A decision ca
 The private status pipe reports `pairing_window`, `pairing_request`, `pairing_closed` and `pairing_unavailable` events. These carry the pending identifier, comparison code, numeric peer address and remaining deadline. They are not ordinary diagnostic logs. The control application must bind its confirmation buttons to the exact request currently displayed and disable them when that request ends.
 
 ## Manual fallback and limits
+
+Only for manual setup, expand **Computer address** and **Manual pairing
+details** on Linux. On Quest expand **Enter a local address → Manual pairing
+details**. **Saved token profiles** lists older endpoint credentials, not
+remembered devices. Use **Connect with token** only with the fingerprint
+and token from the intended PC.
 
 Manual pairing still compares the entire SHA-256 fingerprint and enters the per-run 128-bit token. Existing pinned streaming uses TLS 1.2 or newer and the same authenticated media transport. Successful comparison pairing keeps credentials in memory; it creates no persistent unattended trust grant. Explicitly saved manual profiles follow the existing encrypted-token storage policy.
 

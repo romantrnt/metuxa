@@ -51,7 +51,7 @@ void MainWindow::build_preferences() {
     updates.append(*actions); skip_update_.set_halign(Gtk::Align::START); updates.append(skip_update_);
     box->append(updates);
     auto& privacy = section("Privacy and connection");
-    privacy.append(label("Sharing starts only when you press Start server. Remote control starts off each time you open metuxa. Pairing approval expires after one minute."));
+    privacy.append(label("Sharing starts only when you press Start sharing. Remote control starts off each time you open metuxa. Pairing approval expires after one minute."));
     box->append(privacy);
     auto* reset = Gtk::make_managed<Gtk::Button>("Reset app preferences"); reset->set_halign(Gtk::Align::START);
     reset->signal_clicked().connect([this] {
@@ -199,7 +199,10 @@ void MainWindow::update_controls() {
     cancel_update_.set_visible(busy); cancel_update_.set_sensitive(busy && !update_job_->cancel);
     skip_update_.set_visible(available && !update_installed_); skip_update_.set_sensitive(!busy);
     update_progress_.set_visible(busy);
-    start_button_.set_sensitive(!server_.stopping() && !(busy && update_job_->action == 3));
+    const bool route_ready = settings_.transport == "lan" ||
+            ((settings_.transport == "usb" || settings_.transport == "tunnel") && settings_.remember);
+    start_button_.set_sensitive(!server_.stopping() && !(busy && update_job_->action == 3) &&
+            (server_.running() || (route_ready && !create_identity_.get_visible())));
 }
 void MainWindow::begin_update(int action, bool automatic) {
     if (update_job_ || update_installed_ || (action == 3 && server_.running())) return;
@@ -250,5 +253,6 @@ bool MainWindow::poll_update() {
 }
 void MainWindow::reset_pairing_request() {
     pairing_timer_.disconnect(); pairing_id_.clear(); pair_digits_.set_text(""); pair_peer_.set_text(""); pair_compared_.set_active(false);
-    pair_accept_.set_sensitive(false); pair_reject_.set_sensitive(true); pair_request_box_.set_visible(false);
+    pair_accept_.set_sensitive(false); pair_reject_.set_sensitive(true); pair_compared_.set_sensitive(true);
+    pair_request_box_.set_visible(false); pair_heading_.set_text(""); pair_setup_.set_visible(true);
 }

@@ -51,8 +51,10 @@ public:
         ssize_t n; do { n=::write(fd_,json.data(),json.size()); } while(n<0 && errno==EINTR);
         return n==static_cast<ssize_t>(json.size());
     }
-    void state(std::string_view value, std::string_view message={}) {
-        emit("{\"state\":"+quote(value)+",\"message\":"+quote(message)+"}");
+    void state(std::string_view value, std::string_view message={}, std::string_view reason={}) {
+        auto event = "{\"state\":" + quote(value) + ",\"message\":" + quote(message);
+        if (!reason.empty()) event += ",\"reason\":" + quote(reason);
+        emit(event + "}");
     }
 };
 // Per-user advisory lock; never changes global app/OS security configuration.

@@ -54,6 +54,7 @@ final class QuestUi {
     }
     static Button button(Context context, String label, boolean primary) {
         Button b = new Button(context); b.setText(label); b.setAllCaps(false); b.setTextSize(15); b.setLetterSpacing(0);
+        b.setSingleLine(false); b.setEllipsize(null);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         b.setTextColor(new ColorStateList(new int[][] { { -android.R.attr.state_enabled }, { android.R.attr.state_selected }, {} },
             new int[] { color(context, R.color.quest_disabled), color(context, R.color.quest_ink), primary ? color(context, R.color.quest_ink) : color(context, R.color.quest_text) }));
@@ -62,6 +63,13 @@ final class QuestUi {
         b.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10));
         b.setBackgroundTintList(null); b.setBackground(buttonBackground(context, primary)); b.setStateListAnimator(null);
         b.setContentDescription(label); return b;
+    }
+    static CharSequence comparison(String digits) {
+        android.text.SpannableString text = new android.text.SpannableString(digits +
+                "\n\nCompare every digit. Confirm on both screens only if the codes match.");
+        text.setSpan(new android.text.style.TypefaceSpan("monospace"), 0, digits.length(), 0);
+        text.setSpan(new android.text.style.RelativeSizeSpan(1.4f), 0, digits.length(), 0);
+        return text;
     }
     static TextView brand(Context context) {
         String version = context.getString(R.string.app_version);

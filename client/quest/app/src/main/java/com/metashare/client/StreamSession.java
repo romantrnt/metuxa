@@ -132,7 +132,7 @@ public final class StreamSession {
                     reportJoin(join,true);
                 }
                 if(running && !settings.reconnect() && !explicitReconnect) {
-                    postStatus("Connection closed. Choose Connect to try again."); running=false;
+                    postStatus("Connection closed. Return to metuxa and select the PC again."); running=false;
                 }
                 if(running && !explicitReconnect) {
                     try { Thread.sleep(Math.min(5000,1000+(retry++)*500L)); }

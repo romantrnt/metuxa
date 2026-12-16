@@ -78,7 +78,8 @@ final class TrustedDevicesDialog {
         next.show();
     }
     void open(HostEndpoint current) { open(current, PeerRoute.LAN); }
-    void open(HostEndpoint current, PeerRoute selected) {
+    void open(HostEndpoint current, PeerRoute selected) { open(current, selected, false); }
+    void open(HostEndpoint current, PeerRoute selected, boolean offerNewPairing) {
         cancel();
         route = selected;
         final long turn = generation;
@@ -88,7 +89,7 @@ final class TrustedDevicesDialog {
         worker(() -> {
             try {
                 List<String> devices = AndroidPeerKeys.hosts(app);
-                owner.runOnUiThread(() -> { if (active(turn)) list(devices, current); });
+                owner.runOnUiThread(() -> { if (active(turn)) list(devices, current, offerNewPairing); });
             } catch (Exception e) { error(turn, "Could not read headset storage."); }
         });
     }
@@ -97,45 +98,75 @@ final class TrustedDevicesDialog {
             if (active(turn)) { cancel(); status.set(message, true); }
         });
     }
-    private void list(List<String> devices, HostEndpoint current) {
+    private void list(List<String> devices, HostEndpoint current, boolean offerNewPairing) {
+        boolean vpn = route instanceof PrivateTunnel;
+        boolean usb = route instanceof UsbNetwork;
+        if (current != null) {
+            // Only a previously saved, unambiguous address can select a pin.
+            // The TLS verifier still checks that exact pin before use. A USB
+            // scope never persists, so USB asks which identity to verify.
+            String matching = null;
+            for (String pin : devices) {
+                if (!current.equals(lastAddress(pin))) continue;
+                if (matching != null) { matching = null; break; }
+                matching = pin;
+            }
+            // During a new pairing window the same IP may now belong to
+            // another PC. Keep the saved key and let the user choose; never
+            // auto-enroll or fall back after a pin mismatch.
+            if (matching != null && !offerNewPairing) { choose(current, matching); return; }
+            if (devices.isEmpty()) { choose(current, null); return; }
+        }
+
         ScrollView scroll = new ScrollView(owner);
         LinearLayout page = QuestUi.column(owner); scroll.addView(page);
-        int p = QuestUi.dp(owner, 20);
-        page.setPadding(p,p,p,p);
-        boolean vpn = route instanceof PrivateTunnel;
-        page.addView(QuestUi.text(owner, vpn ?
-                "Use the private VPN address from your PC. This won't use Wi-Fi discovery or saved LAN addresses." :
-                "On your PC, turn on Remember headsets. Pair once, then connect without another code.",
-                14, QuestUi.color(owner, R.color.quest_muted)));
+        boolean compact = owner.getResources().getConfiguration().screenHeightDp < 300;
+        int p = QuestUi.dp(owner, compact ? 12 : 20);
+        page.setPadding(p, compact ? 0 : p, p, p);
+        String guidance;
+        if (current != null) guidance = compact ? "Match the PC ID." :
+                "Choose the PC ID shown in metuxa, or pair a new PC.";
+        else if (devices.isEmpty()) guidance = vpn ? "No PCs yet. Return to Private VPN and enter the PC's VPN address." :
+                "No PCs yet. Turn on Remember headsets on your PC and choose a connection on this headset.";
+        else guidance = vpn ? "Only saved VPN addresses are used here." : "Choose a PC to connect on the local network.";
+        page.addView(QuestUi.text(owner, guidance, 14, QuestUi.color(owner, R.color.quest_muted)));
         for (String pin : devices) {
-            QuestUi.space(page, 16);
+            QuestUi.space(page, 12);
+            if (current != null) {
+                Button use = QuestUi.button(owner, "Connect to " + label(pin), false);
+                page.addView(use, new LinearLayout.LayoutParams(-1, -2));
+                use.setOnClickListener(v -> choose(current, pin));
+                continue;
+            }
             HostEndpoint last = lastAddress(pin);
             QuestUi.heading(page, label(pin));
             if (last != null) {
                 Button use = QuestUi.button(owner, "Connect to " + last.key(), true);
-                page.addView(use); use.setOnClickListener(v -> choose(last, pin));
-            }
-            if (current != null && !current.equals(last)) {
-                Button update = QuestUi.button(owner, (route == PeerRoute.LAN ? "Try current address: " : "Connect here: ") + current.key(), false);
-                page.addView(update); update.setOnClickListener(v -> choose(current, pin));
-            }
-            if (last == null && current == null) page.addView(QuestUi.text(owner,
-                "Enter the current address on the connection screen first.", 14, QuestUi.color(owner, R.color.quest_muted)));
+                page.addView(use, new LinearLayout.LayoutParams(-1, -2));
+                use.setOnClickListener(v -> choose(last, pin));
+            } else page.addView(QuestUi.text(owner, vpn ?
+                    "No VPN address saved. Enter one on the Private VPN screen." :
+                    "No local address saved. Choose Local network or USB cable to find this PC.",
+                    14, QuestUi.color(owner, R.color.quest_muted)));
+            QuestUi.space(page, 8);
             Button forget = QuestUi.button(owner, "Forget " + label(pin), false);
-            page.addView(forget); forget.setOnClickListener(v -> forget(pin));
+            page.addView(forget, new LinearLayout.LayoutParams(-1, -2));
+            forget.setOnClickListener(v -> forget(pin));
         }
-        QuestUi.space(page, 16);
         if (current != null) {
-            Button pair = QuestUi.button(owner, "Remember this PC", devices.isEmpty());
-            page.addView(pair);
-            page.addView(QuestUi.text(owner, current.key() + "  ·  On the PC, choose Pair a headset.",
-                14, QuestUi.color(owner, R.color.quest_muted)));
+            QuestUi.divider(page);
+            Button pair = QuestUi.button(owner, "Pair a new PC", false);
+            page.addView(pair, new LinearLayout.LayoutParams(-1, -2));
+            QuestUi.space(page, 6);
+            page.addView(QuestUi.text(owner, "Choose Pair a headset on the PC first.",
+                    14, QuestUi.color(owner, R.color.quest_muted)));
             pair.setOnClickListener(v -> choose(current, null));
-        } else page.addView(QuestUi.text(owner, vpn ? "To add a PC, enter its private VPN address on the connection screen first." :
-                "To pair, enter a PC address or choose Find nearby PCs first.",
-                14, QuestUi.color(owner, R.color.quest_muted)));
-        present(new AlertDialog.Builder(owner).setTitle(vpn ? "Internet · private VPN" : "Remembered PCs").setView(scroll)
-                .setNegativeButton("Close", (d,w) -> cancel()).create());
+        }
+        String title = current == null ? (vpn ? "Remembered VPN PCs" : "Remembered PCs") :
+                (usb ? "Connect via USB" : vpn ? "Connect via VPN" : "Connect to " + current.key());
+        AlertDialog.Builder builder = new AlertDialog.Builder(owner).setView(scroll);
+        if (!compact || current == null) builder.setTitle(title);
+        present(builder.setNegativeButton("Cancel", (d,w) -> cancel()).create());
     }
     private void choose(HostEndpoint endpoint, String pin) {
         Runnable run = () -> {
@@ -174,8 +205,8 @@ final class TrustedDevicesDialog {
     private void enroll(HostEndpoint endpoint) {
         Attempt next = new Attempt(endpoint, generation);
         attempt = next;
-        present(new AlertDialog.Builder(owner).setTitle("Remember this PC")
-                .setMessage("Connecting to " + endpoint.key() + "…")
+        present(new AlertDialog.Builder(owner).setTitle("Pair and remember")
+                .setMessage("Connecting… Choose Pair a headset on the PC.")
                 .setNegativeButton("Cancel", (d,w) -> cancel()).setPositiveButton("Codes match", null).create());
         Button yes = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         yes.setEnabled(false);
@@ -208,7 +239,7 @@ final class TrustedDevicesDialog {
         @Override public void show(String digits) {
             owner.runOnUiThread(() -> {
                 if (attempt != this || !active(turn) || stopped) return;
-                dialog.setMessage(digits + "\n\nCompare every digit with the PC. Confirm on both screens only if they match.");
+                dialog.setMessage(QuestUi.comparison(digits));
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
             });
         }
@@ -221,17 +252,22 @@ final class TrustedDevicesDialog {
         }
         void run() {
             String alias = null;
+            ConnectionFailure.Stage phase = ConnectionFailure.Stage.LOCAL_KEY;
             try {
                 if (stopped) return;
                 alias = AndroidPeerKeys.begin();
                 if (stopped) return;
+                TrustedChannel.Identity identity = AndroidPeerKeys.byAlias(alias);
+                phase = selected == PeerRoute.LAN ? ConnectionFailure.Stage.REACH_PC : ConnectionFailure.Stage.ROUTE;
                 InetSocketAddress remote = new InetSocketAddress(selected.resolve(endpoint.host), endpoint.port);
-                String pin = TrustedChannel.enroll(AndroidPeerKeys.byAlias(alias), remote, peer -> {
+                phase = ConnectionFailure.Stage.REMEMBERED_PAIRING;
+                String pin = TrustedChannel.enroll(identity, remote, peer -> {
                     socket = new SocketShutdown(peer, "MetuxaEnrollClose");
                     if (stopped) throw new IOException("Pairing cancelled");
                     selected.bind(peer);
                 }, this);
                 if (stopped) return;
+                phase = ConnectionFailure.Stage.LOCAL_KEY;
                 AndroidPeerKeys.commit(app, pin, alias);
                 alias = null;
                 rememberAddress(app, pin, endpoint, selected);
@@ -242,7 +278,7 @@ final class TrustedDevicesDialog {
                 });
             } catch (Exception failure) {
                 error(turn, alreadyKnown ? "PC already remembered. Choose its current address instead of pairing again." :
-                        "Could not remember this PC. Enable Remember headsets, open pairing and confirm the same code on both screens.");
+                        ConnectionFailure.display(failure, phase));
             } finally {
                 if (alias != null) try { AndroidPeerKeys.discard(alias); }
                 catch (Exception ignored) { /* A handle without its protected record cannot connect. */ }

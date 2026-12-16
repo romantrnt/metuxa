@@ -10,20 +10,45 @@ Run `sh tests/routing/run.sh` in an isolated Linux environment with IPv4 and IPv
 
 [Meta's USB networking guidance](https://developers.meta.com/vr/documentation/android-apps/features-overview/#networking) requires user-approved NCM, scoped link-local IPv6, per-socket network binding and network-specific discovery. Neither an ADB connection, a charging icon nor loopback establishes that NCM works on a particular headset. A 2D desktop stream does not implement a SteamVR driver or OpenXR runtime.
 
+## Local network in the development build
+
+Start **Local network** in **Connect** on Linux. Select **Start sharing**
+and approve the screen picker first. Once the server shows **Listening**,
+select **Pair a headset** for a new headset. A saved PC can reconnect without
+opening a pairing window. Select **Local network** on Quest; each result has
+a button:
+
+- **Pair once** uses [session-only LAN pairing](PAIRING.md).
+- **Connect or remember** uses [the remembered path](TRUST.md).
+- **Choose pairing mode** asks whether **Remember headsets** is on.
+  This is expected with a 0.5.0 or older discovery response or when you use
+  **Enter a local address → Use this address** instead of discovery.
+
+In the default LAN mode the PC advertises only after its listeners are
+ready. A negotiated 88-byte response carries pairing mode and window state;
+an 80-byte response has no such hints. All results are unverified. A result
+does not start a connection, supply a key or change an existing pairing.
+There is no automatic fallback from one mode to another after failure.
+
 ## USB cable trial: desktop panels, not an XR runtime
 
 1. Connect a data cable. On a supported headset open **USB cable**, read the
-   system request and approve it in the foreground. This reserves the USB
-   networking role until disconnect. No ADB or Internet capability is requested.
-2. Start the desktop app with **Connection → USB cable** and **Remember
-   headsets** enabled. The host must have one active Linux CDC-NCM link
+   system request and approve it in the foreground. Keep the search open.
+   This reserves the USB networking role until disconnect. No ADB or
+   Internet capability is requested.
+2. In **Connect** on Linux choose **USB cable**, turn on **Remember headsets**
+   and choose **Start sharing**. The host must have one active CDC-NCM link
    with a link-local IPv6 address. An absent or ambiguous interface refuses
-   startup rather than listening on Wi-Fi. Use **Pair a headset** for a new PC.
-3. Choose the local USB peer on Quest, then select the previously verified PC,
-   or choose **Remember this PC** and compare the full code on both screens.
-   Network-scoped mDNS requires API 34 in Metuxa 0.5.0 and an existing Avahi
-   daemon on the host. Without it, enter the PC address shown by Metuxa
-   (the fe80:: part only, no [brackets], port or %zone) and the separate port.
+   startup rather than listening on Wi-Fi. Once the system screen picker
+   closes and the PC shows **Listening**, choose **Pair a headset** for a
+   new headset.
+3. On Quest choose **Connect to USB PC** (or pick an endpoint if several
+   are listed). If asked, select the verified PC ID
+   or **Pair a new PC**. For new pairings compare **all ten digits** and
+   confirm on both screens. **Search again** restarts a timed-out search.
+   If discovery is disabled or unavailable, expand **Computer address** on
+   Linux. In **USB address (optional)** on Quest enter the link-local IPv6
+   address, without brackets, port or %zone. Use the separate port field.
 4. Disconnect all screens to release USB. After unplugging, reattach and
    reselect USB on the headset, then restart sharing. The identity survives,
    not the network handle, interface index, session cipher or media queue.
@@ -36,6 +61,15 @@ name with the private pairing control channel. The endpoint scope is derived
 separately by each OS. The discovery record has no credentials. It is only a
 dial hint, not authorization. Link rate is the OS-reported nominal link,
 not a throughput or delay measurement.
+
+With **Local discovery** on, this development build sends a small USB-only
+offer on the selected interface at link scope (IPv6 multicast group
+`ff12::ed74:7578`, UDP port 7877, one hop). It contains the protocol tag
+and port, not a device name, key or persistent identifier. A direct offer
+expires after three seconds unless refreshed. Android API 34+ may also
+resolve the PC through network-scoped mDNS when Avahi is available. The
+0.5.0 release uses only that mDNS path or manual entry, not the new offer.
+Neither discovery method proves route support or identity on actual hardware.
 
 ### Acceptance checklist
 
@@ -73,23 +107,24 @@ public rendezvous service. Do not forward Metuxa ports to the Internet.
    through a [cryptokey-routed](https://www.wireguard.com/#cryptokey-routing)
    hub. The hub must preserve peer addresses and permit bidirectional TCP
    and UDP inside the tunnel. Do not use a web proxy or a TCP-only tunnel.
-2. On Linux select **Internet · private VPN** and enable **Remember headsets**.
+2. On Linux select **Private VPN** and enable **Remember headsets**.
    The launcher requires one active L3 point-to-point, no-ARP interface with
    private IPv4 or IPv6 ULA and an MTU of at least 1280. A dual-stack tunnel
    prefers its single IPv4 address. If several VPNs are active, the launcher
    refuses to guess. A controller using private status and approval pipes
    may specify an exact interface with `--tunnel-interface`.
-3. Enter the PC's displayed private IP on Quest, without any public address
-   or hostname. Enter the base port separately and select **Internet · private
-   VPN**. For a first pairing, open **Pair a headset** on the PC and compare
-   every digit on both displays over a trusted channel before approval.
+3. On Linux choose **Start sharing**, select a screen and wait for **Listening**.
+   Only for a new headset, open **Pair a headset** on Linux first. In
+   **Private VPN** on Quest enter the PC's displayed private IP and base
+   port separately. Select **Connect via VPN**. Compare all ten digits on
+   both displays over a trusted channel before approving a new pairing.
    Pairing over LAN or USB before leaving is preferable. A paired headset
    may then use the same identity on the private route.
 4. Previously authenticated VPN address hints are separate from LAN hints.
-   To reuse one, clear the address and select **Internet · private VPN**.
-   If the VPN address changes, enter its new private address, then select
-   **Connect here** for the same remembered PC. Never accept a different
-   comparison code to recover a lost credential. Revoke stale entries first.
+   Select **Private VPN → Remembered VPN PCs** to reuse one. If the VPN
+   address changed, enter its new private address, then select the existing
+   PC ID. Never confirm mismatched codes to recover a lost credential.
+   Revoke stale entries before re-pairing.
 
 **What is enforced.** Linux narrows the listener and media sockets to the
 selected local address and kernel interface index. Failure to do either

@@ -11,7 +11,8 @@ $CXX -std=c++20 -Wall -Wextra -Werror -pthread ${SECURITY_TEST_FLAGS:-} -I src/c
 "$work/pairing-tests" &
 tests=$!
 "$JAVAC" -d "$work" client/quest/app/src/main/java/com/metashare/client/SecureTransport.java \
-    client/quest/app/src/main/java/com/metashare/client/PairingCode.java client/quest/app/src/main/java/com/metashare/client/PairingClient.java tests/security/PairingClientTest.java
+    client/quest/app/src/main/java/com/metashare/client/PairingCode.java client/quest/app/src/main/java/com/metashare/client/ConnectionFailure.java \
+    client/quest/app/src/main/java/com/metashare/client/PairingClient.java tests/security/PairingClientTest.java
 "$JAVA" -cp "$work" com.metashare.client.PairingClientTest "$work/pairing-tests"
 wait "$tests"
 tests=

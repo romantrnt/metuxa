@@ -7,7 +7,7 @@
 // DiscoveryResponder (UDP) lets clients find us with no config.
 
 #ifndef METUXA_VERSION
-#define METUXA_VERSION "0.5.0"
+#define METUXA_VERSION "0.5.1"
 #endif
 
 #include <atomic>
@@ -33,6 +33,7 @@ extern "C" {
 #include "discovery.hpp"
 #include "tunnel_link.hpp"
 #include "usb_link.hpp"
+#include "usb_beacon.hpp"
 #include "usb_mdns.hpp"
 #include "encoder.hpp"
 #include "frame_source.hpp"
@@ -511,7 +512,7 @@ int main(int argc, char** argv) {
     if (!opt.tunnel_interface.empty()) {
         tunnel = net::TunnelLink::select(net::TunnelLink::active(), opt.tunnel_interface);
         if (!tunnel || !(opt.listener = tunnel->local())) {
-            status.state("error","No unique private VPN interface. Connect one point-to-point tunnel with MTU 1280 or higher.");
+            status.state("error","No unique private VPN interface. Connect one point-to-point tunnel with MTU 1280 or higher.","vpn_setup");
             return 1;
         }
     }
@@ -519,7 +520,7 @@ int main(int argc, char** argv) {
     if(!opt.usb_interface.empty()) {
         usb = net::UsbLink::select(net::UsbLink::active(), opt.usb_interface);
         if(!usb || !(opt.listener = usb->local())) {
-            status.state("error","No unique USB NCM link. Choose USB on Quest, approve access and check the data cable.");
+            status.state("error","No unique USB NCM link. Choose USB on Quest, approve access and check the data cable.","usb_setup");
             return 1;
         }
     }
@@ -530,7 +531,7 @@ int main(int argc, char** argv) {
         devices=opt.initialize_trust ? security::TrustedDevices::create_new(opt.trust_dir) :
                                       security::TrustedDevices::load(opt.trust_dir);
         if(!devices) {
-            status.state("error","Cannot open remembered devices. Check the private store, then pair again.");
+            status.state("error","Cannot open remembered devices. Check the private store, then pair again.","identity_unavailable");
             return 1;
         }
     }
@@ -781,17 +782,6 @@ int main(int argc, char** argv) {
     // --- discovery ---
     DiscoveryResponder discovery;
     net::UsbMdns usb_mdns;
-    if (usb && opt.discovery && !g_stop) usb_mdns.start(usb->index,opt.port);
-    if (!usb && !tunnel && opt.discovery && !g_stop) {
-        if (!discovery.start(opt.port, static_cast<std::uint16_t>(opt.monitors),
-                             err))
-            std::fprintf(stderr, "warning: discovery disabled: %s\n",
-                         err.c_str());
-        else
-            std::fprintf(
-                stderr, "[streamer] discovery on udp/%u (%d monitors)\n",
-                static_cast<unsigned>(proto::kDiscoveryPort), opt.monitors);
-    }
 
     // --- capture threads ---
     for (auto& p : pipelines) {
@@ -1062,20 +1052,49 @@ int main(int argc, char** argv) {
                     ",\"input_active\":"+(input_active?"true":"false")+
                     ",\"audio_active\":"+(p->index==0 && audio_active?"true":"false")+"}");
     }
+    // Advertise only while all intended TLS and media listeners are ready.
+    // The portal/capture setup above can take seconds, and may be cancelled.
+    if (usb && opt.discovery && !g_stop) usb_mdns.start(usb->index,opt.port);
+    if (!usb && !tunnel && opt.discovery && !g_stop) {
+        const bool remembers = bool(devices);
+        const auto mode = remembers ? proto::DiscoveryAuthMode::kRemembered :
+                                      proto::DiscoveryAuthMode::kTemporary;
+        const auto gate = credentials->pairing_gate();
+        if (!discovery.start(opt.port, static_cast<std::uint16_t>(opt.monitors), err, mode,
+                             [gate, remembers]() -> std::optional<bool> {
+                                 return gate ? gate->discovery_window_hint(remembers) :
+                                               std::optional<bool>(false);
+                             }))
+            std::fprintf(stderr, "warning: discovery disabled: %s\n",
+                         err.c_str());
+        else
+            std::fprintf(
+                stderr, "[streamer] discovery on udp/%u (%d monitors)\n",
+                static_cast<unsigned>(proto::kDiscoveryPort), opt.monitors);
+    }
+
     if(!g_stop)status.emit("{\"state\":\"listening\",\"endpoint\":\"TLS port "+std::to_string(opt.port)+
                           "\",\"message\":\"Ready for paired Quest\"}");
     int previous_peers=0;
+    net::UsbBeacon usb_beacon;
+    bool usb_warning = false;
     unsigned route_tick=0;
     while (!g_stop) {
         if (tunnel && (route_tick++ % 5 == 0) && net::TunnelLink::select(net::TunnelLink::active(), tunnel->name) != tunnel) {
-            status.state("error","VPN disconnected or changed. Restore your private route and start sharing again.");
+            status.state("error","VPN disconnected or changed. Restore your private route and start sharing again.","vpn_lost");
             g_stop=1;
             break;
         }
-        if (usb && (route_tick++ % 5 == 0) && net::UsbLink::select(net::UsbLink::active(), usb->name) != usb) {
-            status.state("error","USB disconnected. Restore the cable and restart sharing to reconnect.");
-            g_stop=1;
-            break;
+        if (usb && route_tick++ % 5 == 0) {
+            if (net::UsbLink::select(net::UsbLink::active(), usb->name) != usb) {
+                status.state("error","USB disconnected. Restore the cable and restart sharing to reconnect.","usb_lost");
+                g_stop=1;
+                break;
+            }
+            if (opt.discovery && !g_stop && !usb_beacon.publish(*usb, opt.port) && !usb_warning) {
+                std::fprintf(stderr, "[usb] Cable discovery beacon unavailable. Check the USB network.\n");
+                usb_warning = true;
+            }
         }
         int peers=0;
         bool gate=g_input_gate!=0;

@@ -41,6 +41,9 @@ class PairingGate {
     bool arm(bool remember = false);
     void close();
     void tick();
+    // Nullopt means the state being updated could not be read immediately.
+    // A LAN advert never acquires a pending request or changes this gate.
+    std::optional<bool> discovery_window_hint(bool remember);
     std::optional<Ticket> reserve(bool remember = false);
     bool present(const std::string& id, const std::string& code, const std::string& peer);
     bool decide(std::string_view id, bool approve);

@@ -7,20 +7,24 @@ must not replace `dev.metashare.StreamerUI` or the original MetaShare binaries.
 
 ## Workflow
 
-1. Choose a capture source and quality. The initial defaults are one screen,
-   72 fps, HEVC, an 8 Mbps per-screen ceiling, and system output audio only.
-2. Keep **Allow remote control** off for view-only, or enable it explicitly for
-   this session before Start. This consent is never restored on the next launch.
-3. Start the server and approve the system capture dialog when applicable.
-   Starting, requesting permission, listening, connected, and error are distinct
-   states reported by the server, not inferred from process existence.
-4. In **Pair headset**, choose **Pair a headset**. Connect from Quest, compare
-   all ten digits and confirm on both screens. Manual fingerprint/token pairing
-   remains available. Each server run has new credentials. See the
-   [pairing protocol](../../docs/PAIRING.md); do not expose the ports publicly.
-5. During an input-enabled session, use the live remote-control switch to block
-   or re-enable input without restarting video. This never grants new portal
-   permissions. Stop, or choose **Stop and close** when closing an active session.
+1. In **Connect**, choose **Local network**, **USB cable** or **Private VPN**
+   under **Connect via**. For USB, first connect a data cable, select **USB
+   cable** on Quest and approve USB networking. For VPN, join both devices to
+   the same private VPN. Never forward the listening ports to the internet.
+2. Enable **Remember headsets** for USB or VPN, or to reconnect on LAN.
+   Keep **Local discovery** on to find the PC on LAN or USB without typing an
+   address. Discovery does not authorize a connection.
+3. Choose what to share. Defaults: one screen, 72 fps, HEVC, an 8 Mbps
+   per-screen ceiling and system output audio. **Allow remote control** is a
+   separate permission; it starts off when you launch metuxa.
+4. Choose **Start sharing**, approve the capture dialog if prompted and wait
+   for **Listening**. Only then can you open **Pair a headset** for a new
+   headset. Select the PC on Quest and compare all ten digits, in order, on
+   both screens before confirming. If they differ, cancel. A remembered
+   headset can reconnect without this step. See [Pairing](../../docs/PAIRING.md).
+5. In an input-enabled session, use the live remote-control switch to block
+   or re-enable input without restarting video. It never grants new portal
+   permissions. Choose **Stop sharing** when finished.
 
 Screen source uses the portal-selected physical display followed by virtual
 screens where the compositor supports them. Window source is one selected
@@ -31,9 +35,13 @@ backend for extra screens. Test pattern never requests capture, sound, or input.
 
 - Capture preferences are atomically saved in `$XDG_CONFIG_HOME/metuxa/control.ini`
   (normally `~/.config/metuxa/control.ini`) with private creation permissions.
-- No microphone setting exists. Neither credentials nor input consent are saved.
+- No microphone setting exists. Neither credentials nor input consent are
+  saved in control.ini. Opting in to remembered devices stores long-lived keys
+  separately in the private [trust store](../../docs/TRUST.md) under
+  `$XDG_CONFIG_HOME/metuxa/trust-v2`.
 - Pairing credentials arrive through dedicated FD 3, never command arguments or
-  mixed stdout/stderr. The code is concealed until Reveal or an explicit Copy.
+  mixed stdout/stderr. The comparison digits are shown during pairing. The
+  private token under **Manual pairing details** stays concealed by default.
 - Activity keeps at most 300 bounded, UTF-8-sanitized lines. Sensitive fields,
   keyboard-event details, and long hexadecimal credentials are omitted.
 - Diagnostic export contains settings and up to 200 structured lifecycle/stream
@@ -48,7 +56,7 @@ backend for extra screens. Test pattern never requests capture, sound, or input.
 
 The header shows the installed version beside **metuxa**. The three-dot menu
 opens **Settings**, **About metuxa**, and diagnostic export. Settings has its
-own window, so closing it returns to the same Stream, Pair headset or Activity
+own window, so closing it returns to the same **Connect** or **Activity**
 tab. About includes the Tux mascot, project links and license information.
 The desktop launcher name is **metuxa 🐧**.
 

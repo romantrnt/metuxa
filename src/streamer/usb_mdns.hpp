@@ -56,11 +56,11 @@ class UsbMdns {
         if (!index || !port || worker_.joinable()) return;
         worker_ = std::thread([this,index,port] {
             if (!publish(index,port) && !g_cancellable_is_cancelled(cancel_))
-                std::fprintf(stderr, "[usb] Local discovery unavailable. Enter the PC's link-local address on Quest.\n");
+                std::fprintf(stderr, "[usb] mDNS unavailable. Trying direct cable discovery.\n");
         });
 #else
         (void)index; (void)port;
-        std::fprintf(stderr, "[usb] No mDNS support; enter the PC's link-local address on Quest.\n");
+        std::fprintf(stderr, "[usb] No mDNS support. Trying direct cable discovery.\n");
 #endif
     }
     ~UsbMdns() {

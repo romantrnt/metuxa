@@ -105,6 +105,12 @@ final class UsbNetwork implements PeerRoute {
         if (closed || current == null || index <= 0) throw new IOException("USB link unavailable");
         return current;
     }
+    int interfaceIndex() throws IOException {
+        requireLink();
+        int current = index;
+        if (current <= 0) throw new IOException("USB link lost");
+        return current;
+    }
     @Override public InetAddress resolve(String host) throws IOException {
         requireLink(); return UsbEndpoint.scoped(host, index);
     }

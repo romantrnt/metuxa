@@ -16,8 +16,8 @@ mkdir "$work/src" "$work/stage"
 # Container inputs are the committed files, not .git, ignored files or private caches.
 git archive --format=tar "$sha" | tar -C "$work/src" -xf -
 cd "$work/src"
-version=0.5.0
-code=8
+version=0.5.1
+code=9
 grep -Fq "version : '$version'," meson.build
 grep -Fq "current_code = $code, protocol = 5;" client/gtk/update_manager.cpp
 grep -Fq "versionName '$version'" client/quest/app/build.gradle
@@ -26,10 +26,8 @@ printf 'source=%s\nversion=%s\nversion_code=%s\nkind=unsigned-candidate\nplatfor
   "$sha" "$version" "$code" "$1" > "$out/BUILD.txt"
 case "$1" in
   android)
-    : "${ANDROID_HOME:?Android SDK required}"
+    bash scripts/check-android-release-tools.sh
     tools="$ANDROID_HOME/build-tools/34.0.0"
-    [[ -x "$tools/aapt" && -x "$tools/apksigner" ]]
-    gradle --version | grep -Fx 'Gradle 8.7'
     (cd client/quest; gradle --no-daemon :app:testCore :app:lintRelease :app:assembleRelease)
     apk=client/quest/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
     [[ -s "$apk" ]]
