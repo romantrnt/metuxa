@@ -14,9 +14,9 @@
     <img src="docs/assets/metuxa-wordmark-light.svg" alt="metuxa" width="45%">
   </picture>
 
-[![Release: v0.5.0](https://img.shields.io/badge/Release-v0.5.0-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-4F627B?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2664DB?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
+[![Release: v0.5.1](https://img.shields.io/badge/Release-v0.5.1-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.5.1) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-4F627B?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2664DB?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
 
-[下载 0.5.0](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) · [安全](docs/SECURITY.md) · [参与贡献](CONTRIBUTING.md)
+[下载 0.5.1](https://github.com/romantrnt/metuxa/releases/tag/v0.5.1) · [安全](docs/SECURITY.md) · [参与贡献](CONTRIBUTING.md)
 
 </div>
 
@@ -24,15 +24,15 @@ metuxa 将 Linux 桌面带入 Horizon Home 中可调整大小的普通窗口。P
 
 本项目独立延续自 [MetaShare](https://github.com/makemake-kbo/metashare)，保留原始 Git 历史和 MIT 版权声明。
 
-[安装 0.5.0](#install) · [开发版](#whats-new) · [从源码构建](docs/BUILD.md)
+[安装 0.5.1](#install) · [连接指南](#whats-new) · [从源码构建](docs/BUILD.md)
 
-使用正式版时，请在两台设备上都安装 0.5.0。[SHA-256 校验值](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [发布源码 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
+[SHA-256 校验值](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/SHA256SUMS) · [发布源码 6f9ec235](https://github.com/romantrnt/metuxa/commit/6f9ec23524369879291c138a0fda9afb13db3fe1)
 
 <a name="whats-new"></a>
 
-## 如何连接开发版
+## 在 0.5.1 中连接
 
-请用同一份源码构建电脑端和头显端。[0.5.0 正式版](#install) 仍使用旧界面。下图是新版 Linux 与 Quest 的界面测试，设备和地址为示例，并非实机串流录像。
+请在两台设备上安装 0.5.1。下图展示 Linux 和 Quest 的界面，设备和地址均为示例，并非头显实机串流录像。Quest 标题栏为测试版本号。
 
 <p align="center">
   <a href="docs/assets/quest-launcher.png"><img src="docs/assets/quest-launcher.png" width="900" alt="Quest 启动器显示三种连接方式"></a>
@@ -83,32 +83,28 @@ USB 需要头显支持 CDC-NCM，且 Linux 上有可用的 NCM 接口。能充�
 
 <a name="install"></a>
 
-## 安装 0.5.0
+## 安装 0.5.1
 
-请从[同一正式版本](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0)下载 [Linux AppImage](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) 和 [Quest APK](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk)。运行前请将两个文件的 SHA-256 校验值与发布页提供的值逐一核对。
+请从[同一正式版本](https://github.com/romantrnt/metuxa/releases/tag/v0.5.1)下载 [Linux AppImage](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-x86_64.AppImage) 和 [Quest APK](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-arm64-v8a.apk)。运行前请将两个文件的 SHA-256 校验值与发布页提供的值逐一核对。
 
 **Linux。** 需要 x86-64、glibc 2.39 或更新版本、Wayland、PipeWire 及兼容的屏幕采集门户。可使用 Ubuntu 24.04，不支持 22.04。[无法使用 FUSE 时怎么办](docs/APPIMAGE.md)
 
 ```sh
-chmod +x metuxa-0.5.0-x86_64.AppImage
-./metuxa-0.5.0-x86_64.AppImage
+chmod +x metuxa-0.5.1-x86_64.AppImage
+./metuxa-0.5.1-x86_64.AppImage
 ```
 
-**Quest。** 此 APK 适用于 ARM64，最低要求为 Android API 32。清单中列出了 Quest 3 和 Quest Pro。首次安装时，若电脑只连接了一台已授权调试的头显，可运行 `adb install metuxa-0.5.0-arm64-v8a.apk`。在头显的应用库中打开 **metuxa 🐧**。这里的 ADB 只用于安装，不用于传输桌面。
+**Quest。** 此 APK 适用于 ARM64，最低要求为 Android API 32。清单中列出了 Quest 3 和 Quest Pro。首次安装时，若电脑只连接了一台已授权调试的头显，可运行 `adb install metuxa-0.5.1-arm64-v8a.apk`。在头显的应用库中打开 **metuxa 🐧**。这里的 ADB 只用于安装，不用于传输桌面。
 
-**从旧版本升级？** 从官方 0.4.2 升级时，请使用应用的 **Updates** 设置，或在仅连接一台已授权头显时运行 `adb install -r metuxa-0.5.0-arm64-v8a.apk`。不要卸载应用来绕过签名错误。旧包 `dev.metuxa.quest` 可以与新版本共存，其设置不会迁移。[更新与回退](docs/UPDATES.md)
+**升级？** 从官方 0.5.0 升级时，请打开 **Updates**，或连接一台已授权调试的头显并运行 `adb install -r metuxa-0.5.1-arm64-v8a.apk`。这是对原应用的原地升级。如果签名或包名不一致，请停止，不要卸载应用。旧包 `dev.metuxa.quest` 可以保留，其设置不会自动迁移。[更新与回退](docs/UPDATES.md)
 
-### 在 0.5.0 正式版中配对并共享
-
-1. 使用 USB 时先接上数据线，在 Quest 上打开 **USB cable** 并批准 USB 网络请求。使用 **Internet · private VPN** 时，让两台设备先加入同一个专用 VPN。
-2. 在 Linux 端打开 **Stream → Connection**，选择相同的连接方式。使用 USB 或 VPN 时请开启 **Remember headsets**，局域网可选。远程控制需要单独授权。
-3. 点击 **Start server**，选择屏幕。等服务器开始监听后，为新头显打开 **Pair headset → Pair a headset**。
-4. 使用局域网时，在 Quest 上点击 **Find nearby PCs** 并选择电脑。若开启了记忆功能，请选择 **Remembered PCs → Remember this PC**，而不是 **Connect**。若未开启，则选择 **Connect**。使用 USB 时选择电脑，若搜索失败则输入电脑的链路本地 IPv6 地址和端口。VPN 模式请使用电脑的 VPN 内网地址。每次新配对都应核对全部十位数字后再确认。
-5. **Disconnect all** 关闭头显会话，**Stop server** 停止共享。若要撤销头显的访问权限，请在 Linux 端选择 **Forget → Disconnect and forget**。
+按[连接指南](#whats-new)开始共享。结束时，在 Quest 上选择 **Disconnect all**，或在电脑上选择 **Stop sharing**。
 
 请不要转发配对码或将 Metuxa 端口暴露到公网。
 
 默认端口：设备发现使用 **UDP 7877**，面板 1-3 的 TLS 控制使用 **TCP 7878-7880**，加密媒体使用协商出的 UDP 端口。协议版本 5 有意不兼容旧版 MetaShare 客户端。
+
+上一版本：[0.5.0 下载与发行说明](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) · [0.5.0 源码](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)。
 
 ## 桌面始终由你掌控
 

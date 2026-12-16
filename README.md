@@ -6,7 +6,7 @@
 
 # metuxa
 
-[![Release: v0.5.0](https://img.shields.io/badge/Release-v0.5.0-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-584096?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2F65A8?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
+[![Release: v0.5.1](https://img.shields.io/badge/Release-v0.5.1-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.5.1) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-584096?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2F65A8?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
 
 **Put your Linux desktop inside a Quest.** Start sharing from the GTK app, pair the headset, then open the stream as a resizable Horizon Home window.
 
@@ -18,19 +18,19 @@
   </picture>
 </p>
 
-[**Linux AppImage**](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) · [**Quest APK**](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) · [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0)
+[**Linux AppImage**](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-x86_64.AppImage) · [**Quest APK**](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-arm64-v8a.apk) · [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.5.1)
 
 metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the original history and MIT attribution are preserved.
 
-[Install 0.5.0](#install) · [Development build](#whats-new) · [Build from source](docs/BUILD.md)
+[Install 0.5.1](#install) · [Connect](#whats-new) · [Build from source](docs/BUILD.md)
 
-Release downloads: use 0.5.0 on both devices. [SHA-256 checksums](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/SHA256SUMS) · [Release source 64174b69](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9)
+[SHA-256 checksums](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/SHA256SUMS) · [Release source 6f9ec235](https://github.com/romantrnt/metuxa/commit/6f9ec23524369879291c138a0fda9afb13db3fe1)
 
 <a name="whats-new"></a>
 
-## Connect in the development build
+## Connect in 0.5.1
 
-Build both apps from the same checkout. The [0.5.0 downloads](#install) still have the earlier controls. The images below show the new Linux and Quest views with sample devices, not a live headset session.
+Use 0.5.1 on both devices. The screenshots show the Linux and Quest interfaces with sample devices and addresses. They show a test build and not a live headset session; the Quest header still shows the test version.
 
 <p align="center">
   <a href="docs/assets/quest-launcher.png"><img src="docs/assets/quest-launcher.png" width="900" alt="Quest launcher showing the three connection options"></a>
@@ -81,32 +81,28 @@ A discovered name or address is not proof of identity. The ten digits are for co
 
 <a name="install"></a>
 
-## Install 0.5.0
+## Install 0.5.1
 
-Download the [Linux AppImage](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-x86_64.AppImage) and [Quest APK](https://github.com/romantrnt/metuxa/releases/download/v0.5.0/metuxa-0.5.0-arm64-v8a.apk) from the [same release](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0). Check their SHA-256 digests against the release before running either file.
+Download the [Linux AppImage](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-x86_64.AppImage) and [Quest APK](https://github.com/romantrnt/metuxa/releases/download/v0.5.1/metuxa-0.5.1-arm64-v8a.apk) from the [same release](https://github.com/romantrnt/metuxa/releases/tag/v0.5.1). Check their SHA-256 digests against the release before running either file.
 
 **Linux.** Use x86-64 Linux with glibc 2.39 or newer, Wayland, PipeWire and a compatible capture portal. Ubuntu 24.04 qualifies; 22.04 doesn't. [What if FUSE is missing?](docs/APPIMAGE.md)
 
 ```sh
-chmod +x metuxa-0.5.0-x86_64.AppImage
-./metuxa-0.5.0-x86_64.AppImage
+chmod +x metuxa-0.5.1-x86_64.AppImage
+./metuxa-0.5.1-x86_64.AppImage
 ```
 
-**Quest.** Use the ARM64 APK on a compatible headset running Android API 32 or newer. The manifest lists Quest 3 and Quest Pro. For a first install with a single authorized development headset connected, run `adb install metuxa-0.5.0-arm64-v8a.apk`. Open **metuxa 🐧** from the headset's app library. ADB is for installation, not desktop streaming.
+**Quest.** Use the ARM64 APK on a compatible headset running Android API 32 or newer. The manifest lists Quest 3 and Quest Pro. For a first install with a single authorized development headset connected, run `adb install metuxa-0.5.1-arm64-v8a.apk`. Open **metuxa 🐧** from the headset's app library. ADB is for installation, not desktop streaming.
 
-**Upgrading?** From official 0.4.2, open the app's **Updates** settings or use `adb install -r metuxa-0.5.0-arm64-v8a.apk` on one authorized headset. Don't uninstall to force an update. The old `dev.metuxa.quest` package can stay installed alongside 0.5.0; settings do not migrate across package IDs. [Updating and rollback](docs/UPDATES.md)
+**Upgrading?** From official 0.5.0, open **Updates** or run `adb install -r metuxa-0.5.1-arm64-v8a.apk` with one authorized headset connected. This updates the same app in place, without uninstalling. If the package ID or signature does not match, stop rather than uninstalling. The older `dev.metuxa.quest` app can stay installed separately; its settings do not carry over. [Updating and rollback](docs/UPDATES.md)
 
-### Pair and share in the 0.5.0 release
-
-1. For USB, connect a data cable and approve **USB cable** on Quest first. For **Internet · private VPN**, join both devices to a private tunnel.
-2. On Linux open **Stream → Connection**. Choose the same route. Enable **Remember headsets** for USB or VPN, or to remember a LAN headset. Remote control is optional.
-3. Select **Start server** and choose the screen. Once the server is listening, open **Pair headset → Pair a headset** for a new headset.
-4. On LAN choose **Find nearby PCs** on Quest and select the PC. If remembering is on, choose **Remembered PCs → Remember this PC**, not **Connect**. If it is off, choose **Connect**. For USB, select the PC or enter its link-local IPv6 address and port if search fails. For VPN, use the PC’s private VPN address. Confirm new pairings only after comparing all ten digits.
-5. **Disconnect all** closes sessions on Quest. **Stop server** stops sharing. To revoke a headset on Linux use **Forget → Disconnect and forget**.
+Follow the [connection guide](#whats-new) to share a screen. Use **Disconnect all** on Quest or **Stop sharing** on the PC when you’re done.
 
 Do not share pairing codes or forward Metuxa's ports to the internet.
 
 Default network ports: discovery **UDP 7877**, TLS control **TCP 7878-7880** for panels 1-3, and negotiated UDP ports for encrypted media. Protocol 5 is intentionally incompatible with legacy MetaShare clients.
+
+Earlier release: [0.5.0 downloads and notes](https://github.com/romantrnt/metuxa/releases/tag/v0.5.0) · [0.5.0 source](https://github.com/romantrnt/metuxa/commit/64174b69c59ef309a893ffde75e7a659fac012f9).
 
 ## Features
 
