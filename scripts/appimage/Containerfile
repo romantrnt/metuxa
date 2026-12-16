@@ -1,8 +1,9 @@
 # Ubuntu's minimal base has no HTTPS roots. Bootstrap only APT's first
 # transaction from the already pinned runtime image, never disable TLS or
 # Ubuntu's signed InRelease verification. This file is not bundled.
-FROM docker.io/library/alpine@sha256:2d8a11041a92082ba21e364dec73559ce44f1de69b60fa68315f6d3774e59117 AS roots
-FROM docker.io/library/ubuntu@sha256:78d4744ead1f5b19b04d0df558ab182a5300903900755e515b2ca4d10eb2044d
+# Use the public Docker Hub cache; both original manifest digest pins are unchanged.
+FROM mirror.gcr.io/library/alpine@sha256:2d8a11041a92082ba21e364dec73559ce44f1de69b60fa68315f6d3774e59117 AS roots
+FROM mirror.gcr.io/library/ubuntu@sha256:78d4744ead1f5b19b04d0df558ab182a5300903900755e515b2ca4d10eb2044d
 COPY --from=roots /etc/ssl/certs/ca-certificates.crt /tmp/boot-ca.crt
 COPY ubuntu-build-packages.lock /tmp/ubuntu-build-packages.lock
 # Fail if an exact package is no longer in the signed repositories; never

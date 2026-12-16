@@ -1,5 +1,5 @@
 {
-  "ubuntu_image": "docker.io/library/ubuntu@sha256:78d4744ead1f5b19b04d0df558ab182a5300903900755e515b2ca4d10eb2044d",
+  "ubuntu_image": "mirror.gcr.io/library/ubuntu@sha256:78d4744ead1f5b19b04d0df558ab182a5300903900755e515b2ca4d10eb2044d",
   "baseline": "Ubuntu 24.04 x86_64, glibc 2.39",
   "source_date_epoch": 1794096000,
   "git_sources": [
@@ -42,6 +42,6 @@
     "shipped_binary": "Locally rebuilt from source with scripts/appimage/build-runtime.sh",
     "rebuilt_binary_sha256": "512226a53221791f148c2427af3401858a40cbabf8ede61b123b50d7238a14d9"
   },
-  "alpine_image": "docker.io/library/alpine@sha256:2d8a11041a92082ba21e364dec73559ce44f1de69b60fa68315f6d3774e59117",
+  "alpine_image": "mirror.gcr.io/library/alpine@sha256:2d8a11041a92082ba21e364dec73559ce44f1de69b60fa68315f6d3774e59117",
   "alpine_aports_commit": "c2eb7755270e927dc5ee94aa9228cb95061afe35"
 }
