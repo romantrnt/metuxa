@@ -178,6 +178,7 @@ struct ControlUiTest {
         return true;
     }
     int navigation_step = 0;
+    bool seatless_snapshot = false;
     bool check_navigation() {
         switch (navigation_step++) {
         case 0:
@@ -186,12 +187,26 @@ struct ControlUiTest {
             { auto* pages = gtk_stack_get_pages(w.stack_.gobj());
               check(g_list_model_get_n_items(G_LIST_MODEL(pages)) == 3, "only Stream, Pair headset and Activity tabs");
               g_object_unref(pages); }
+            check(w.menu_popover_.get_autohide(), "the normal overflow dismisses on an outside click");
+            // Headless Weston has no wl_seat. GTK 4.14's Wayland backend
+            // cannot present a grabbing popup there, even when GTK reports
+            // it visible. Render this very same widget without a grab for
+            // this single screenshot only. Restore before testing dismissal.
+            seatless_snapshot = g_getenv("METUXA_TEST_SCREENSHOTS") &&
+                !gdk_display_get_default_seat(gtk_widget_get_display(GTK_WIDGET(w.gobj())));
+            if (seatless_snapshot) {
+                std::cout << "Isolated Weston: no input seat; capturing the overflow without a grab.\n";
+                w.menu_popover_.set_autohide(false);
+            }
             w.menu_button_.popup(); return false;
         case 1:
             check(w.menu_popover_.get_visible(), "overflow opens");
             if (!snapshot("main-menu", &w.menu_popover_)) { --navigation_step; return false; }
             g_signal_emit_by_name(w.preferences_button_.gobj(), "clicked"); return false;
         case 2:
+            check(!w.menu_popover_.get_visible(), "Settings action closes overflow");
+            if (seatless_snapshot) w.menu_popover_.set_autohide(true);
+            check(w.menu_popover_.get_autohide(), "restore default menu behavior after capture");
             check(w.preferences_window_.get_visible() && w.stack_.get_visible_child_name() == "stream", "Settings opens separately and preserves tab");
             w.open_preferences(); check(w.preferences_window_.get_visible(), "repeated Settings reuses its window");
             w.text_scale_.set_value(150); return false;

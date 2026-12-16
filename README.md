@@ -20,35 +20,60 @@
 
 [**Linux AppImage**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) · [**Quest APK**](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) · [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2)
 
-
 metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare); the original history and MIT attribution are preserved.
 
-**0.5.0 is in development.** The downloads above are still 0.4.2. In the [candidate](docs/CANDIDATE.md), [remember a PC](docs/TRUST.md) after comparing the code once, choose [LAN, USB or private VPN](docs/ROUTING.md), and [measure frame age](docs/LATENCY.md). [PC VR](docs/PCVR.md) opens a separate compatible dashboard, not a built-in SteamVR driver.
+[Installation](#install) · [What's new](#preview) · [Build from source](docs/BUILD.md)
 
-## Install and pair
+**Download 0.4.2 for both devices.** The [0.5.0 source preview](docs/CANDIDATE.md) below is not a signed upgrade. The APK in Actions is unsigned.
 
-Get the matching **AppImage** and **APK** above. If you have the old Quest app, install the new APK manually once: the package changed in v0.4.2, so the old app and its saved PCs stay separate. [Migration notes](docs/UPDATES.md)
+<a name="preview"></a>
 
-The Linux download requires **x86-64 Linux with glibc 2.39 or newer** (Ubuntu 24.04 or equivalent), a Wayland desktop, PipeWire and a compatible capture portal. Ubuntu 22.04 and older are not supported by this AppImage. [AppImage requirements and FUSE fallback](docs/APPIMAGE.md)
+## What's new in 0.5.0 · preview
+
+Pair once and reconnect by device, even when the PC changes address. Choose your path before sharing. USB and VPN require **Advanced settings → Remember headsets**. On LAN, it’s optional. The desktop and headset must both run the preview to try these controls.
+
+| Where you are | On Linux: **Connection** | On Quest |
+| --- | --- | --- |
+| Same network | **Local network** | **Find nearby PCs** or enter the PC address and port. |
+| At the desk | **USB cable** | **Open USB cable on Quest first.** Use a data cable and approve USB networking. Select the PC or enter its link-local IPv6 address. |
+| Away from home | **Internet · private VPN** | Join the same private VPN, enter the PC's VPN address, then choose **Internet · private VPN**. |
+
+USB needs a headset that offers CDC-NCM and an active Linux NCM interface. A charging icon or ADB connection doesn't establish this. The VPN option needs Android 13+ and an existing private tunnel, which can run through your own VPS. Metuxa doesn't provision a relay or forward ports. If a cable or tunnel drops, reconnect explicitly. [Route requirements and troubleshooting](docs/ROUTING.md)
+
+<details>
+<summary><strong>Pair once, reconnect or remove access</strong></summary>
+
+1. On Linux enable **Advanced settings → Remember headsets**. Choose **Start server**, approve sharing, then **Pair headset → Pair a headset**.
+2. On Quest select the PC. On LAN, open **Remembered PCs**. Choose **Remember this PC**. Compare **all ten digits** and confirm on both screens only if they match.
+3. Next time, start sharing and select the remembered PC for that route. No new code is needed. On LAN, use **Try current address** if the address changed. **Saved PCs** holds older connection profiles, not proof of identity. Remote input still needs permission.
+4. To revoke a headset, choose **Forget → Disconnect and forget** on the PC. **Forget** on Quest removes its local key only. A lost key requires a new pairing. [How remembered devices work](docs/TRUST.md)
+
+</details>
+
+**Latency.** The receiver distinguishes reordered packets from losses and requests repairs immediately. A second gap no longer gives an older gap another 30 ms. [Measure each stage](docs/LATENCY.md) or film the screen and lens together. No headset latency numbers are claimed yet.
+
+**PC VR.** Stop desktop sharing first. The Linux menu’s [PC VR companions](docs/PCVR.md) can open a compatible, separately installed ALVR or WiVRn dashboard after confirmation. That app handles its own setup, pairing and VR stream. Metuxa's desktop panels are still 2D, not a SteamVR driver or OpenXR runtime.
+
+<a name="install"></a>
+
+## Install 0.4.2
+
+Download the [Linux AppImage](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) and [Quest APK](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) from the [same release](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2). Check their SHA-256 digests against the release before running either file.
+
+**Linux.** Use x86-64 Linux with glibc 2.39 or newer, Wayland, PipeWire and a compatible capture portal. Ubuntu 24.04 qualifies; 22.04 doesn't. [What if FUSE is missing?](docs/APPIMAGE.md)
 
 ```sh
 chmod +x metuxa-0.4.2-x86_64.AppImage
 ./metuxa-0.4.2-x86_64.AppImage
 ```
 
-Start with one screen and both devices on the same local network. [Pair and share step by step](#start-here)
+**Quest.** Use the ARM64 APK on a compatible headset running Android API 32 or newer. The manifest lists Quest 3 and Quest Pro. For a first install with a single authorized development headset connected, run `adb install metuxa-0.4.2-arm64-v8a.apk`. Open **metuxa 🐧** from the headset's app library. ADB is for installation, not desktop streaming.
 
-## Start here
+**Upgrading?** If you still have `dev.metuxa.quest`, install 0.4.2 alongside it. The package changed to `io.github.romantrnt.metuxa`; previous settings don't transfer. Already on 0.4.2? Keep it installed and wait for a signed update. Don't uninstall it to try a debug build. [Update policy](docs/UPDATES.md)
 
-See [Releases](https://github.com/romantrnt/metuxa/releases) for available downloads, checksums and version-specific installation notes. Use matching Linux and Quest versions.
+### Pair and share on 0.4.2
 
-You need:
-
-- A Linux Wayland desktop with PipeWire and a compatible screen-capture portal. Remote control, application-window capture and virtual displays depend on the desktop's portal/compositor support.
-- A Meta Quest headset with a compatible Horizon OS runtime. The APK targets ARM64 and requires Android API 32 or newer; the manifest declares Quest 3 and Quest Pro. This is a 2D Android app, not an OpenXR runtime.
-- A reachable local network between the PC and headset. A good wireless connection matters more than a high frame-rate setting.
-
-### Pair and share
+Keep both devices on the same trusted LAN.
 
 1. Open **metuxa** on Linux. Start with one screen and the **Balanced** quality profile. Choose system sound and enable **Allow remote control** before starting if you want it.
 2. Click **Start server** and choose what to share in the desktop permission dialog. Input works only if the desktop grants it. Cancelling the dialog cancels that attempt.
@@ -100,7 +125,7 @@ Before opening the first stream panel, Quest reads its dimensions over the authe
 
 Updates are hosted by GitHub and signed with the release key. Choose manual checks, notifications or automatic downloads; installation remains explicit. The launcher name is **metuxa 🐧**, with the version shown inside the app.
 
-Version 0.4.2 starts the permanent Android package `io.github.romantrnt.metuxa`. Install it manually once: Android treats it as a separate app from `dev.metuxa.quest`, so the old app and its data stay in place. Saved PCs and settings do not transfer. Earlier in-app updaters correctly reject the new package; later updates within the new package work normally. The release signing key and protocol 5 are unchanged. See [Updates](docs/UPDATES.md) for the migration and Horizon's library-label limits.
+The 0.4.2 package migration kept the existing release certificate and protocol 5. Older updaters reject the different package name. [Migration and Horizon library labels](docs/UPDATES.md)
 
 ## Input without surprises
 
@@ -136,7 +161,7 @@ gradle --no-daemon :app:assembleDebug :app:lintDebug :app:testCore
 
 metuxa uses pinned TLS for control and AES-GCM for media, with no plaintext fallback. Use a trusted local network and read the [security model](docs/SECURITY.md). Vulnerability reporting guidance is in [SECURITY.md](SECURITY.md).
 
-The app interfaces are currently English. These README translations cover the documentation only. There is no internet relay, unattended server service or supported microphone forwarding.
+Both apps use English controls. Metuxa has no hosted relay, unattended server service or microphone forwarding.
 
 ## Project map
 

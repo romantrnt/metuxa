@@ -4,7 +4,6 @@
 
 <div align="center">
 
-
 # metuxa
 
 **让 Linux 桌面触手可及。在 Meta Quest 中。**
@@ -13,7 +12,7 @@
 
 [![Release: v0.4.2](https://img.shields.io/badge/Release-v0.4.2-18785A?style=flat-square&logo=github&logoColor=white)](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2) [![Linux: AppImage](https://img.shields.io/badge/Linux-AppImage-4F627B?style=flat-square&logo=linux&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) [![Quest: APK](https://img.shields.io/badge/Quest-APK-2664DB?style=flat-square&logo=meta&logoColor=white)](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk) [![Build checks](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/romantrnt/metuxa/actions/workflows/ci.yml)
 
-[下载](https://github.com/romantrnt/metuxa/releases) · [构建](docs/BUILD.md) · [安全](docs/SECURITY.md) · [参与贡献](CONTRIBUTING.md)
+[下载 0.4.2](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2) · [安全](docs/SECURITY.md) · [参与贡献](CONTRIBUTING.md)
 
 </div>
 
@@ -21,7 +20,68 @@ metuxa 将 Linux 桌面带入 Horizon Home 中可调整大小的普通窗口。P
 
 本项目独立延续自 [MetaShare](https://github.com/makemake-kbo/metashare)，保留原始 Git 历史和 MIT 版权声明。
 
-**0.5.0 正在开发中。** 上方下载链接仍指向 0.4.2。[候选版本](docs/CANDIDATE.md)支持首次核对配对码后[记住电脑](docs/TRUST.md)、选择[局域网、USB 或专用 VPN](docs/ROUTING.md)，并可[测量画面延迟](docs/LATENCY.md)。[PC VR](docs/PCVR.md) 可打开独立的兼容应用，不内置 SteamVR 驱动。
+[安装](#install) · [新功能](#preview) · [从源码构建](docs/BUILD.md)
+
+**现在安装请在两台设备上都使用 0.4.2。** 下文介绍的是 [0.5.0 源码预览版](docs/CANDIDATE.md)，尚未正式发布。Actions 中的 APK 未签名，不能用于升级。
+
+<a name="preview"></a>
+
+## 0.5.0 预览版新功能
+
+首次核对配对码后，头显和电脑会记住对方。电脑的地址变了也可以验证身份。要试用下列功能，请在两端使用对应的预览版，并在开始共享之前选择连接方式。USB 和 VPN 模式必须启用 **Advanced settings → Remember headsets**，局域网模式可选。
+
+| 使用场景 | Linux 端的 **Connection** | Quest 端 |
+| --- | --- | --- |
+| 同一局域网 | **Local network** | 点击 **Find nearby PCs**，或输入电脑地址和端口。 |
+| 在电脑旁 | **USB cable** | **先在头显上打开 USB cable**，使用数据线并允许 USB 网络连接。选择电脑或输入它的 IPv6 链路本地地址。 |
+| 不在同一网络 | **Internet · private VPN** | 加入同一个专用 VPN，输入电脑的 VPN 地址，再选择 **Internet · private VPN**。 |
+
+USB 需要头显支持 CDC-NCM，且 Linux 上有可用的 NCM 接口。能充电或能用 ADB 不代表已建立 USB 网络。互联网模式需要 Android 13 或更高版本，还需要事先配置好专用隧道，例如通过自己的 VPS。Metuxa 不会部署中继或配置端口转发。拔线或隧道中断后，请手动重新连接。[连接条件与排查](docs/ROUTING.md)
+
+<details>
+<summary><strong>记住设备、重新连接和撤销访问</strong></summary>
+
+1. 在 Linux 端启用 **Advanced settings → Remember headsets**。点击 **Start server**，允许共享，再打开 **Pair headset → Pair a headset**。
+2. 在 Quest 上选择电脑。使用局域网时先打开 **Remembered PCs**。点击 **Remember this PC**，核对两端的**全部十位数字**，仅在完全一致时分别确认。
+3. 下次开始共享后，在相应连接方式下选择已记住的电脑，无需重新核对配对码。如果局域网地址变了，使用 **Try current address**。**Saved PCs** 中的旧连接配置不能代替身份验证。远程控制仍需另行授权。
+4. 要撤销某台头显的访问权，请在电脑上选择 **Forget → Disconnect and forget**。在 Quest 上点击 **Forget** 只会删除本地密钥。密钥丢失后请重新配对。[配对原理](docs/TRUST.md)
+
+</details>
+
+**延迟。** 接收端区分乱序与丢包，发现缺包时立即请求重传。后续缺包不会让之前的缺包多等 30 毫秒。可以[分别测量各阶段](docs/LATENCY.md)，也可以同时拍摄显示器和头显镜片。暂无头显实测延迟数据。
+
+**PC VR。** 停止桌面共享后，在 Linux 菜单中打开 [PC VR companions](docs/PCVR.md)，确认后可以启动已安装的 ALVR 或 WiVRn 控制面板。配对和 VR 串流由相应应用负责。Metuxa 的桌面面板仍是二维窗口，不内置 SteamVR 驱动或 OpenXR 运行时。
+
+<a name="install"></a>
+
+## 安装 0.4.2
+
+请从[同一正式版本](https://github.com/romantrnt/metuxa/releases/tag/v0.4.2)下载 [Linux AppImage](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-x86_64.AppImage) 和 [Quest APK](https://github.com/romantrnt/metuxa/releases/download/v0.4.2/metuxa-0.4.2-arm64-v8a.apk)。运行前请将两个文件的 SHA-256 校验值与发布页提供的值逐一核对。
+
+**Linux。** 需要 x86-64、glibc 2.39 或更新版本、Wayland、PipeWire 及兼容的屏幕采集门户。可使用 Ubuntu 24.04，不支持 22.04。[无法使用 FUSE 时怎么办](docs/APPIMAGE.md)
+
+```sh
+chmod +x metuxa-0.4.2-x86_64.AppImage
+./metuxa-0.4.2-x86_64.AppImage
+```
+
+**Quest。** 此 APK 适用于 ARM64，最低要求为 Android API 32。清单中列出了 Quest 3 和 Quest Pro。首次安装时，若电脑只连接了一台已授权调试的头显，可运行 `adb install metuxa-0.4.2-arm64-v8a.apk`。在头显的应用库中打开 **metuxa 🐧**。这里的 ADB 只用于安装，不用于传输桌面。
+
+**从旧版本升级？** 如果还装有 `dev.metuxa.quest`，请另外安装 0.4.2。新包名是 `io.github.romantrnt.metuxa`，旧设置不会自动迁移。如果已安装 0.4.2，请保留该版本并等待正式签名更新，不要为了试用调试版而卸载它。[更新规则](docs/UPDATES.md)
+
+### 在 0.4.2 中首次配对
+
+让两台设备接入同一个可信局域网。
+
+1. 在 Linux 上打开 **metuxa**。建议先选择一个屏幕和 **Balanced** 画质预设。选择是否共享系统音频；需要远程控制时，请在启动前启用 **Allow remote control**。
+2. 点击 **Start server**，在桌面权限对话框中选择共享内容。只有获得桌面授权后才能使用远程输入。取消对话框会取消本次启动。
+3. 在 Quest 上打开对应版本的 metuxa APK。通过发现功能选择 PC，或输入地址与基础端口，通常为 **7878**。
+4. 在 PC 上打开 **Pair headset**，点击 **Pair a headset**，然后在 Quest 上连接。核对两端显示的全部十位数字，仅在完全一致时分别确认。拒绝意外请求。配对窗口在一次尝试后或一分钟后关闭。旧客户端仍可通过 **Manual pairing** 输入完整指纹和密钥。
+5. 按需调整面板的输入开关。**Disconnect all** 结束头显连接，**Stop server** 停止共享。重新启动服务器会更换指纹和配对码，需要更新已保存的配对信息。
+
+请妥善保管配对码。服务器运行期间，持有该次运行配对信息的人可能连接。请勿将 metuxa 暴露到公网，也不要设置路由器端口转发。
+
+默认端口：设备发现使用 **UDP 7877**，面板 1-3 的 TLS 控制使用 **TCP 7878-7880**，加密媒体使用协商出的 UDP 端口。协议版本 5 有意不兼容旧版 MetaShare 客户端。
 
 ## 桌面始终由你掌控
 
@@ -56,41 +116,6 @@ metuxa 将 Linux 桌面带入 Horizon Home 中可调整大小的普通窗口。P
 
 </details>
 
-## 安装与首次连接
-
-从上方链接下载匹配的 **v0.4.2 AppImage 和 APK**。旧 Quest 应用需要手动安装新 APK 一次：包名发生变化，Android 将新包视为独立应用，旧应用及其已保存的 PC 保持分开。[迁移说明](docs/UPDATES.md)
-
-AppImage 要求 **Linux x86-64、glibc 2.39 或更新版本**（Ubuntu 24.04 或同等系统）、Wayland 桌面、PipeWire 和兼容的采集门户。此 AppImage 不支持 Ubuntu 22.04 或更早版本。[AppImage 要求与无 FUSE 启动](docs/APPIMAGE.md)
-
-```sh
-chmod +x metuxa-0.4.2-x86_64.AppImage
-./metuxa-0.4.2-x86_64.AppImage
-```
-
-请先使用一个屏幕，并将两台设备连接到同一个本地网络。
-
-## 快速开始
-
-请在 [Releases](https://github.com/romantrnt/metuxa/releases) 查看可用下载、校验和及对应版本的安装说明。Linux 应用与 Quest APK 应使用相匹配的版本。
-
-你需要：
-
-- 使用 Wayland、PipeWire 和兼容屏幕采集门户的 Linux 桌面。远程控制、单窗口采集和虚拟显示器取决于桌面门户及合成器的支持。
-- 运行兼容 Horizon OS 的 Meta Quest 头显。APK 面向 ARM64，最低要求为 Android API 32；清单中声明了 Quest 3 和 Quest Pro。这是一个 Android 2D 应用，不是 OpenXR 运行时。
-- PC 与头显能互相访问的本地网络。良好的无线连接比调高帧率更重要。
-
-### 配对与共享
-
-1. 在 Linux 上打开 **metuxa**。建议先选择一个屏幕和 **Balanced** 画质预设。选择是否共享系统音频；需要远程控制时，请在启动前启用 **Allow remote control**。
-2. 点击 **Start server**，在桌面权限对话框中选择共享内容。只有获得桌面授权后才能使用远程输入。取消对话框会取消本次启动。
-3. 在 Quest 上打开对应版本的 metuxa APK。通过发现功能选择 PC，或输入地址与基础端口，通常为 **7878**。
-4. 在 PC 上打开 **Pair headset**，点击 **Pair a headset**，然后在 Quest 上连接。核对两端显示的全部十位数字，仅在完全一致时分别确认。拒绝意外请求。配对窗口在一次尝试后或一分钟后关闭。旧客户端仍可通过 **Manual pairing** 输入完整指纹和密钥。
-5. 按需调整面板的输入开关。**Disconnect all** 结束头显连接，**Stop server** 停止共享。重新启动服务器会更换指纹和配对码，需要更新已保存的配对信息。
-
-请妥善保管配对码。服务器运行期间，持有该次运行配对信息的人可能连接。请勿将 metuxa 暴露到公网，也不要设置路由器端口转发。
-
-默认端口：设备发现使用 **UDP 7877**，面板 1-3 的 TLS 控制使用 **TCP 7878-7880**，加密媒体使用协商出的 UDP 端口。协议版本 5 有意不兼容旧版 MetaShare 客户端。
-
 ## 设置和更新
 
 在 PC 和 Quest 的三点菜单中打开 **Settings** 或 **About metuxa**。版本号以小字显示在应用名称旁。Quest 的顶部与底部控制栏可分别设为始终显示、悬停显示或延时隐藏。**Controls** 按钮始终可用，方便通过手部或控制器固定显示控制栏。实体显示器保持与 PC 上完全相同的方向。受支持的虚拟显示器可以切换横向或纵向；桌面分辨率随之改变，应用窗口重新布局，内容保持正向。只改变所选虚拟显示器。支持范围与限制请参阅[显示器方向](docs/ORIENTATION.md)。
@@ -99,7 +124,7 @@ chmod +x metuxa-0.4.2-x86_64.AppImage
 
 更新由 GitHub 托管，并使用发布密钥签名。可手动检查、接收提示或自动下载，安装仍需明确操作。Android 保留系统安装确认，Linux 保留旧 AppImage。启动器名称为 **metuxa 🐧**，版本号在应用内显示。
 
-0.4.2 开始使用固定的 Android 包名 `io.github.romantrnt.metuxa`。这次需要手动安装：Android 将它视为与 `dev.metuxa.quest` 不同的应用，旧应用及其数据保持不变，已保存的 PC 和设置不会迁移。旧应用的更新器会拒绝包名不同的 APK；新应用以后的更新可正常进行。发布签名密钥和协议版本 5 不变。迁移方式及 Horizon 库名称的限制见[更新说明](docs/UPDATES.md)。
+0.4.2 沿用了原有的签名证书和协议版本 5。旧应用的更新器会拒绝包名不同的 APK。[迁移与 Horizon 应用库名称](docs/UPDATES.md)
 
 ## 可预期的输入行为
 

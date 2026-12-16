@@ -48,6 +48,14 @@ The job uses a pinned Ubuntu base, its signed archival package snapshot and
 exact source hashes. Retired Alpine packages are **not** resolved to newer
 versions. Stop on any provenance failure.
 
+The Ubuntu container reads both binary and source metadata from the
+[official snapshot](https://snapshot.ubuntu.com/) dated `20261108T000000Z`.
+Its sole URI includes that ID. The Deb822 `Snapshot: no` flag disables
+automatic discovery of a second archive, not signature or TLS checks. The
+build retains Ubuntu's keyring, the locked versions and hard failures on
+index or checksum mismatches. The separate CI runner's host packages are
+not part of this image.
+
 ```sh
 export REVISION="$(git rev-parse HEAD)"
 destination="$(mktemp -d)/linux"

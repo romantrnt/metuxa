@@ -2,6 +2,16 @@
 
 Use a test desktop and headset you are ready to interrupt. Keep the previous release available for rollback. Record the device and OS versions with each result.
 
+## Linux menu on a real desktop
+
+On Wayland, open the overflow using the pointer, then a keyboard. Click
+outside: the menu must dismiss without changing tabs. Reopen it, select
+Settings, PC VR companions or About, then close the new window with Escape
+and return to the original tab. The isolated Weston run checks the normal
+autohide setting but has no user input seat. Only for its overflow screenshot
+it renders the same menu without a grab, then restores the setting. This
+does not prove that pointer grabs work on a physical desktop.
+
 ## Launch and pair
 
 - Opening either app must not start sharing. Discovery suggests PCs without connecting. Invalid address, port, fingerprint or token must show a useful error.
