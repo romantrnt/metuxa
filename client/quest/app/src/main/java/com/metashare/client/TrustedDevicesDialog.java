@@ -26,6 +26,12 @@ final class TrustedDevicesDialog {
     private long generation;
     private AlertDialog dialog;
     private Attempt attempt;
+    private PeerRoute route = PeerRoute.LAN;
+    private PeerRoute takeRoute() {
+        PeerRoute selected = route;
+        route = PeerRoute.LAN;
+        return selected;
+    }
 
     TrustedDevicesDialog(Activity owner, Connect connect, Status status, Runnable disconnect) {
         this.owner = owner;
@@ -56,6 +62,7 @@ final class TrustedDevicesDialog {
     }
     void cancel() {
         generation++;
+        takeRoute().close();
         if (attempt != null) { attempt.abort(); attempt = null; }
         if (dialog != null) { dialog.dismiss(); dialog = null; }
     }
@@ -65,9 +72,12 @@ final class TrustedDevicesDialog {
         next.setOnCancelListener(d -> { if (dialog == next) cancel(); });
         next.show();
     }
-    void open(HostEndpoint current) {
+    void open(HostEndpoint current) { open(current, PeerRoute.LAN); }
+    void open(HostEndpoint current, PeerRoute selected) {
         cancel();
+        route = selected;
         final long turn = generation;
+        selected.watch(() -> error(turn, "Connection path lost. Reconnect and try again."));
         present(new AlertDialog.Builder(owner).setTitle("Remembered PCs").setMessage("Checking this headset…")
                 .setNegativeButton("Cancel", (d,w) -> cancel()).create());
         worker(() -> {
@@ -91,14 +101,14 @@ final class TrustedDevicesDialog {
                 14, QuestUi.color(owner, R.color.quest_muted)));
         for (String pin : devices) {
             QuestUi.space(page, 16);
-            HostEndpoint last = lastAddress(pin);
+            HostEndpoint last = route == PeerRoute.LAN ? lastAddress(pin) : null;
             QuestUi.heading(page, label(pin));
             if (last != null) {
                 Button use = QuestUi.button(owner, "Connect to " + last.key(), true);
                 page.addView(use); use.setOnClickListener(v -> choose(last, pin));
             }
             if (current != null && !current.equals(last)) {
-                Button update = QuestUi.button(owner, "Try current address: " + current.key(), false);
+                Button update = QuestUi.button(owner, (route == PeerRoute.LAN ? "Try current address: " : "Connect here: ") + current.key(), false);
                 page.addView(update); update.setOnClickListener(v -> choose(current, pin));
             }
             if (last == null && current == null) page.addView(QuestUi.text(owner,
@@ -120,10 +130,13 @@ final class TrustedDevicesDialog {
     }
     private void choose(HostEndpoint endpoint, String pin) {
         Runnable run = () -> {
-            cancel();
+            if (dialog != null) { dialog.dismiss(); dialog = null; }
             if (ConnectionCoordinator.INSTANCE.current() != null) disconnect.run();
             if (pin == null) enroll(endpoint);
-            else connect.start(endpoint, new RememberedPeer(app, pin, PeerRoute.LAN));
+            else {
+                PeerRoute selected = takeRoute(); cancel();
+                connect.start(endpoint, new RememberedPeer(app, pin, selected));
+            }
         };
         if (ConnectionCoordinator.INSTANCE.current() == null) { run.run(); return; }
         present(new AlertDialog.Builder(owner).setTitle("Replace the current connection?")
@@ -165,6 +178,7 @@ final class TrustedDevicesDialog {
     }
     private final class Attempt implements TrustedChannel.Confirmation {
         final HostEndpoint endpoint;
+        final PeerRoute selected = route;
         final long turn;
         final CompletableFuture<Boolean> approved = new CompletableFuture<>();
         volatile boolean stopped, alreadyKnown;
@@ -201,20 +215,20 @@ final class TrustedDevicesDialog {
                 if (stopped) return;
                 alias = AndroidPeerKeys.begin();
                 if (stopped) return;
-                InetSocketAddress remote = new InetSocketAddress(PeerRoute.LAN.resolve(endpoint.host), endpoint.port);
+                InetSocketAddress remote = new InetSocketAddress(selected.resolve(endpoint.host), endpoint.port);
                 String pin = TrustedChannel.enroll(AndroidPeerKeys.byAlias(alias), remote, peer -> {
                     socket = new SocketShutdown(peer, "MetuxaEnrollClose");
                     if (stopped) throw new IOException("Pairing cancelled");
-                    PeerRoute.LAN.bind(peer);
+                    selected.bind(peer);
                 }, this);
                 if (stopped) return;
                 AndroidPeerKeys.commit(app, pin, alias);
                 alias = null;
-                rememberAddress(app, pin, endpoint);
+                if (selected == PeerRoute.LAN) rememberAddress(app, pin, endpoint);
                 owner.runOnUiThread(() -> {
                     if (attempt != this || !active(turn) || stopped) return;
-                    attempt = null; cancel();
-                    connect.start(endpoint, new RememberedPeer(app, pin, PeerRoute.LAN));
+                    attempt = null; PeerRoute transfer = takeRoute(); cancel();
+                    connect.start(endpoint, new RememberedPeer(app, pin, transfer));
                 });
             } catch (Exception failure) {
                 error(turn, alreadyKnown ? "PC already remembered. Choose its current address instead of pairing again." :

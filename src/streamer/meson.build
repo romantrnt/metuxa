@@ -27,6 +27,12 @@ streamer_deps = [
 ]
 
 streamer_args = ['-DMETUXA_VERSION="' + meson.project_version() + '"']
+# Optional Avahi over D-Bus for one selected NCM link; manual USB stays usable.
+gio_mdns = dependency('gio-2.0', required : false)
+if gio_mdns.found()
+  streamer_deps += [gio_mdns]
+  streamer_args += ['-DMETUXA_AVAHI_DBUS']
+endif
 
 # Both the xdg-desktop-portal source and the Mutter ScreenCast source need
 # sdbus-c++ + libpipewire. Either being enabled makes them hard requirements.

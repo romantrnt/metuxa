@@ -36,6 +36,9 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           sh tests/latency/run.sh
           sh tests/routing/run.sh
+          pkg-config --exists gio-2.0
+          command -v dbus-run-session
+          sh tests/routing/usb.sh
           sh tests/trust/run.sh
           timeout 55 python3 tests/trust/launcher.py build/src/streamer/metuxa-server
       - name: Isolated desktop UI regression tests

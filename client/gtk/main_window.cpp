@@ -168,6 +168,8 @@ void MainWindow::build_ui() {
     profile_.set_model(Gtk::StringList::create({"Balanced · 72 fps / 8 Mbps", "Sharper · 72 fps / 16 Mbps", "Smoother · 90 fps / 12 Mbps", "Custom"}));
     quality_group->append(row("Quality profile", "Bitrate is a ceiling and adapts to network conditions.", profile_));
     quality.append(*quality_group); settings_box_.append(quality);
+    transport_.set_model(Gtk::StringList::create({"Local network", "USB cable"}));
+    settings_box_.append(row("Connection", "For USB, open USB cable on Quest first. Approve access and enable Remember headsets below.", transport_));
     auto* advanced = Gtk::make_managed<Gtk::Expander>("Advanced settings");
     auto* advanced_box = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 0); advanced_box->add_css_class("setting-group");
     codec_.set_model(Gtk::StringList::create({"HEVC (recommended)", "H.264"})); advanced_box->append(row("Codec preference", "Software fallback may use H.264.", codec_));
@@ -253,6 +255,7 @@ void MainWindow::build_ui() {
     stack_.add(*activity, "activity", "Activity"); root->append(stack_); set_child(*root);
     source_.property_selected().signal_changed().connect([this] { if (!loading_) { update_source(); settings_changed(); } });
     profile_.property_selected().signal_changed().connect(sigc::mem_fun(*this, &MainWindow::apply_profile));
+    transport_.property_selected().signal_changed().connect([this] { settings_changed(); });
     codec_.property_selected().signal_changed().connect([this] { settings_changed(); });
     for (auto* s : {&fps_, &bitrate_, &monitors_, &width_, &height_, &port_}) s->signal_value_changed().connect([this] { settings_changed(); });
     for (auto* s : {&audio_, &input_, &hardware_, &discovery_}) s->property_active().signal_changed().connect([this] { settings_changed(); });
@@ -260,6 +263,7 @@ void MainWindow::build_ui() {
 void MainWindow::load_widgets() {
     loading_ = true;
     unsigned selected = 0; for (unsigned i = 0; i < 4; ++i) if (settings_.source == sources[i]) selected = i;
+    transport_.set_selected(settings_.transport == "lan" ? 0u : settings_.transport == "usb" ? 1u : GTK_INVALID_LIST_POSITION);
     source_.set_selected(selected); codec_.set_selected(settings_.codec == "h264" ? 1 : 0);
     fps_.set_value(settings_.fps); bitrate_.set_value(settings_.bitrate); monitors_.set_value(settings_.monitors);
     width_.set_value(settings_.width); height_.set_value(settings_.height); port_.set_value(settings_.port);
@@ -274,6 +278,7 @@ Settings MainWindow::read_widgets() const {
     s.fps = fps_.get_value_as_int(); s.bitrate = bitrate_.get_value_as_int(); s.monitors = monitors_.get_value_as_int();
     s.width = width_.get_value_as_int(); s.height = height_.get_value_as_int(); s.port = port_.get_value_as_int();
     s.audio = audio_.get_active(); s.remote_input = input_.get_active(); s.hardware = hardware_.get_active(); s.discovery = discovery_.get_active(); s.remember = remember_.get_active();
+    s.transport = transport_.get_selected() == 0 ? "lan" : transport_.get_selected() == 1 ? "usb" : "unavailable";
     s.normalize(); return s;
 }
 void MainWindow::settings_changed() {
@@ -321,6 +326,10 @@ void MainWindow::start_server() {
         set_status("No saved PC identity", "If this is a new setup, turn Remember headsets off and on, then start sharing. Otherwise restore your original device store.", "error");
         return;
     }
+    if (settings_.transport != "lan" && settings_.transport != "usb") {
+        set_status("Choose a connection", "The saved network path is unavailable. Select the intended connection explicitly.", "error");
+        return;
+    }
     auto executable = resolve_server();
     if (executable.empty()) {
         set_status("Server not found", "Keep metuxa-server beside this app, or add it to your PATH.", "error");
@@ -334,6 +343,13 @@ void MainWindow::start_server() {
     set_status("Starting server…", "Waiting for the server to start.", "busy");
     record_event("Starting");
     auto arguments = settings_.arguments(executable);
+    if (transport_.get_selected() == 1) {
+        if (!settings_.remember) {
+            set_status("USB requires remembered devices", "Enable Remember headsets in Advanced settings before starting USB.", "error");
+            return;
+        }
+        arguments.insert(arguments.end(), {"--usb-interface", "auto"});
+    }
     if (settings_.remember) {
         const bool initialize = request_new_identity_ && !g_file_test(directory.c_str(), G_FILE_TEST_EXISTS);
         arguments.push_back(initialize ? "--create-device-store" : "--remember-devices");
@@ -429,6 +445,13 @@ void MainWindow::on_event(const std::string& line) {
         if (!hex_string(pin, 64) || (remembered ? !code.empty() : !hex_string(code, 32))) { append_log("Invalid server pairing information; connection details withheld."); return; }
         pin_ = pin; code_ = code; fingerprint_.set_text(pin_); pairing_code_.set_text(code_);
         auto addresses = local_endpoints(settings_.port);
+        if (transport_.get_selected() == 1) {
+            const auto ip = event.get("endpoint");
+            if (ip.empty() || ip.size() >= 46 || ip.find_first_not_of("abcdef0123456789:") != ip.npos) {
+                stop_server(); return;
+            }
+            addresses = {"[" + ip + "]:" + std::to_string(settings_.port)};
+        }
         primary_endpoint_ = addresses.empty() ? "" : addresses.front();
         std::string text; for (const auto& address : addresses) { if (!text.empty()) text += '\n'; text += address; }
         endpoints_.set_text(text.empty() ? "No active IPv4 network address found. Connect to the same network as your headset." : text);

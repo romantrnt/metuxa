@@ -79,9 +79,9 @@ int main(int argc, char** argv) {
     char temp[] = "/tmp/metuxa-control-test-XXXXXX"; auto* dir = mkdtemp(temp); check(dir, "make isolated config directory");
     std::string path = std::string(dir) + "/metuxa/control.ini", warning;
     check(load_settings(path, warning) == Settings{}, "missing config defaults");
-    Settings saved; saved.fps = 90; saved.bitrate = 12000; saved.remote_input = true; saved.remember = true;
+    Settings saved; saved.fps = 90; saved.bitrate = 12000; saved.remote_input = true; saved.remember = true; saved.transport = "usb";
     check(save_settings(path, saved, warning), "save config atomically");
-    auto loaded = load_settings(path, warning); check(loaded.fps == 90 && loaded.bitrate == 12000 && !loaded.remote_input && loaded.remember, "persist preferences but not remote-control consent");
+    auto loaded = load_settings(path, warning); check(loaded.fps == 90 && loaded.bitrate == 12000 && !loaded.remote_input && loaded.remember && loaded.transport == "usb", "persist preferences but not remote-control consent");
     struct stat st{}; check(stat(path.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600, "private settings permissions");
     g_file_set_contents(path.c_str(), "broken [", -1, nullptr); warning.clear();
     check(load_settings(path, warning) == Settings{} && !warning.empty(), "malformed settings fail safe");

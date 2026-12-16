@@ -31,6 +31,8 @@ extern "C" {
 #include "app_support.hpp"
 #include "secure_transport.hpp"
 #include "discovery.hpp"
+#include "usb_link.hpp"
+#include "usb_mdns.hpp"
 #include "encoder.hpp"
 #include "frame_source.hpp"
 #include "input_event.hpp"
@@ -184,6 +186,7 @@ struct Options {
     int control_fd = -1;
     bool validate_only = false;
     std::string trust_dir;
+    std::string usb_interface;
     bool initialize_trust = false;
 };
 
@@ -203,6 +206,7 @@ void usage(const char* argv0) {
       "  --bitrate <1000..100000>              encoder ceiling kbps, default 8000\n"
       "  --codec <hevc|h264> --no-hw           codec and software fallback\n"
       "  --port <1024..65533>                 TLS base port, default 7878\n"
+      "  --usb-interface <auto|interface>     scoped CDC-NCM IPv6, remembered mode only\n"
       "  --bind-address <numeric-local-IP>    bind TLS + media to one address; disables broadcast\n"
       "  --no-discovery                      disable UDP discovery 7877\n"
       "  --audio <none|system|test>            default system (test source: none)\n"
@@ -241,6 +245,9 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if(a=="--status-fd"){if(!val(o.status_fd) || o.status_fd<3)return false;}
         else if(a=="--control-fd"){if(!val(o.control_fd) || o.control_fd<3)return false;}
         else if(a=="--port"){int n;if(!val(n) || n<1024 || n>65533)return false;o.port=static_cast<std::uint16_t>(n);}
+        else if(a=="--usb-interface") {
+            if(!o.usb_interface.empty() || !str(o.usb_interface) || !net::UsbLink::valid_name(o.usb_interface)) return false;
+        }
         else if(a=="--bind-address") {
             if (i+1>=argc || o.listener.has_value()) return false;
             o.listener=net::Endpoint::numeric(argv[++i]);
@@ -257,6 +264,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if(a=="--no-input")o.input=false;
         else {std::fprintf(stderr,"Unknown or incomplete option: %s\n",a.c_str());return false;}
     }
+    if(!o.usb_interface.empty() && (o.listener || o.trust_dir.empty())) return false;
     if(!o.trust_dir.empty() && (o.control_fd<0 || o.status_fd<0 || o.control_fd==o.status_fd)) return false;
     if(o.source!="test" && o.source!="portal" && o.source!="window" && o.source!="mutter")return false;
 #ifndef METASHARE_HAVE_PORTAL
@@ -491,6 +499,14 @@ int main(int argc, char** argv) {
     app::Status status;
     if(!status.init(opt.status_fd,status_err)){std::fprintf(stderr,"%s\n",status_err.c_str());return 2;}
     status.state("starting", "Initializing protected session");
+    std::optional<net::UsbLink> usb;
+    if(!opt.usb_interface.empty()) {
+        usb = net::UsbLink::select(net::UsbLink::active(), opt.usb_interface);
+        if(!usb || !(opt.listener = usb->local())) {
+            status.state("error","No unique USB NCM link. Choose USB on Quest, approve access and check the data cable.");
+            return 1;
+        }
+    }
     app::InstanceLock instance;
     if(!instance.acquire(status_err)){status.state("error",status_err);std::fprintf(stderr,"%s\n",status_err.c_str());return 1;}
     std::shared_ptr<security::TrustedDevices> devices;
@@ -506,7 +522,8 @@ int main(int argc, char** argv) {
                                security::ServerCredentials::create(status_err);
     if(!credentials){status.state("error","Unable to create TLS identity");std::fprintf(stderr,"TLS initialization failed: %s\n",status_err.c_str());return 1;}
     const auto security_event=devices ?
-        "{\"type\":\"trusted_security\",\"fingerprint\":"+app::quote(devices->host_pin())+"}" :
+        "{\"type\":\"trusted_security\",\"fingerprint\":"+app::quote(devices->host_pin())+
+            (usb ? ",\"endpoint\":"+app::quote(usb->address) : "")+"}" :
         "{\"type\":\"security\",\"fingerprint\":"+app::quote(credentials->fingerprint())+
         ",\"pairing_code\":"+app::quote(credentials->pairing_code())+"}";
     if(!status.emit(security_event)){
@@ -747,7 +764,9 @@ int main(int argc, char** argv) {
 
     // --- discovery ---
     DiscoveryResponder discovery;
-    if (opt.discovery && !g_stop) {
+    net::UsbMdns usb_mdns;
+    if (usb && opt.discovery && !g_stop) usb_mdns.start(usb->index,opt.port);
+    if (!usb && opt.discovery && !g_stop) {
         if (!discovery.start(opt.port, static_cast<std::uint16_t>(opt.monitors),
                              err))
             std::fprintf(stderr, "warning: discovery disabled: %s\n",
@@ -1029,7 +1048,13 @@ int main(int argc, char** argv) {
     if(!g_stop)status.emit("{\"state\":\"listening\",\"endpoint\":\"TLS port "+std::to_string(opt.port)+
                           "\",\"message\":\"Ready for paired Quest\"}");
     int previous_peers=0;
+    unsigned route_tick=0;
     while (!g_stop) {
+        if (usb && (route_tick++ % 5 == 0) && net::UsbLink::select(net::UsbLink::active(), usb->name) != usb) {
+            status.state("error","USB disconnected. Restore the cable and restart sharing to reconnect.");
+            g_stop=1;
+            break;
+        }
         int peers=0;
         bool gate=g_input_gate!=0;
         for(auto& p:pipelines){

@@ -41,6 +41,28 @@ public class ThemeRenderTest {
     @Test public void narrowLauncher() throws Exception { exercise("narrow", 480, 1000, 1f); }
     @Test public void largeFontLauncher() throws Exception { exercise("large-font", 360, 800, 1.5f); }
 
+    @Test public void usbOnlyBindsTheRequestedLinkAndClosesOnDisconnect() throws Exception {
+        android.net.NetworkRequest spec = UsbNetwork.spec();
+        assertTrue(spec.hasTransport(android.net.NetworkCapabilities.TRANSPORT_USB));
+        assertFalse(spec.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET));
+        assertFalse(spec.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_TRUSTED));
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        UsbNetwork link = new UsbNetwork(app);
+        try { link.resolve("fe80::3"); fail("Cannot route before OS consent"); }
+        catch (java.io.IOException expected) { /* no network */ }
+        ConnectionCoordinator coordinator = new ConnectionCoordinator();
+        RememberedPeer peer = new RememberedPeer(app, "a".repeat(64), link);
+        HostEndpoint address = new HostEndpoint("fe80::3", 7878);
+        ConnectionCoordinator.Connection cable = coordinator.connectRemembered(address, peer, false, 2);
+        assertNull(cable.token); assertTrue(coordinator.matches(cable.generation));
+        coordinator.disconnect();
+        try { link.resolve("fe80::3"); fail("No fallback to Wi-Fi after unplug"); }
+        catch (java.io.IOException expected) { /* no network */ }
+        boolean[] stale = {false};
+        link.watch(() -> stale[0] = true); Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(stale[0]);
+        assertNull(coordinator.current());
+    }
     @Test public void rememberedPCsAreDistinctFromManualProfiles() throws Exception {
         RuntimeEnvironment.setQualifiers("w480dp-h900dp-mdpi"); RuntimeEnvironment.setFontScale(1f);
         android.app.Application app = RuntimeEnvironment.getApplication();

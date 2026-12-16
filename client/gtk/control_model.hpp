@@ -19,6 +19,7 @@ struct Settings {
     bool hardware = true;
     bool discovery = true;
     bool remember = false;
+    std::string transport = "lan";
     void normalize();
     std::vector<std::string> arguments(const std::string& executable) const;
     bool operator==(const Settings&) const = default;

@@ -124,6 +124,7 @@ Settings load_settings(const std::string& path, std::string& warning) {
     settings.audio = boolean("audio", settings.audio); settings.hardware = boolean("hardware", settings.hardware);
     settings.discovery = boolean("discovery", settings.discovery);
     settings.remember = boolean("remember_devices", false);
+    settings.transport = string("transport", "lan");
     // Remote control is session consent, never silently restored on app launch.
     settings.remote_input = false;
     settings.normalize(); g_key_file_unref(file); return settings;
@@ -141,6 +142,7 @@ bool save_settings(const std::string& path, Settings s, std::string& error) {
     g_key_file_set_boolean(file, "stream", "hardware", s.hardware);
     g_key_file_set_boolean(file, "stream", "discovery", s.discovery);
     g_key_file_set_boolean(file, "stream", "remember_devices", s.remember);
+    g_key_file_set_string(file, "stream", "transport", s.transport.c_str());
     gsize size = 0; auto* data = g_key_file_to_data(file, &size, nullptr);
     GError* e = nullptr;
     bool ok = g_file_set_contents_full(path.c_str(), data, size,

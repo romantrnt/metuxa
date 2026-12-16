@@ -30,6 +30,7 @@ public final class MainActivity extends Activity {
     private final ConnectionCoordinator coordinator = ConnectionCoordinator.INSTANCE;
     private AppSettings settings;
     private TrustedDevicesDialog trustedDevices;
+    private UsbCableDialog usbCable;
     private EditText host, port, fingerprint, token;
     private QuestSwitch audio, autoConnect, moveInput, clickInput, scrollInput, keyboardInput;
     private TextView presetStatus;
@@ -122,7 +123,12 @@ public final class MainActivity extends Activity {
             cancelMetadataProbe(true); coordinator.disconnect(); refreshSession();
         });
         Button remembered = QuestUi.button(this, "Remembered PCs", false);
-        connection.addView(remembered, new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout paths = QuestUi.actions(this);
+        paths.addView(remembered);
+        usbCable = new UsbCableDialog(this, trustedDevices, this::showStatus);
+        Button usb = QuestUi.button(this, "USB cable", false);
+        usb.setOnClickListener(v -> usbCable.open());
+        paths.addView(usb); connection.addView(paths);
         remembered.setOnClickListener(v -> {
             HostEndpoint address = null;
             try { address = HostEndpoint.parse(host.getText().toString(), port.getText().toString()); }
@@ -280,7 +286,7 @@ public final class MainActivity extends Activity {
     }
     private void startRemembered(HostEndpoint endpoint, RememberedPeer peer) {
         updater.cancel(); cancelMetadataProbe(true); cancelPairing();
-        host.setText(endpoint.host); port.setText(Integer.toString(endpoint.port));
+        if (peer.route == PeerRoute.LAN) { host.setText(endpoint.host); port.setText(Integer.toString(endpoint.port)); }
         fingerprint.setText(""); token.setText(""); autoConnect.setChecked(false);
         settings.options(audio.isChecked(), monitorCount.getSelectedItemPosition() + 1, false, "");
         coordinator.connectRemembered(endpoint, peer, settings.audio(), settings.monitors());
@@ -536,7 +542,7 @@ public final class MainActivity extends Activity {
         connectionCard.setLayoutParams(left); controlsCard.setLayoutParams(right);
     }
     @Override protected void onResume() { super.onResume(); if (refreshTheme()) return; refreshSession(); if (pendingPrimaryGeneration >= 0 && coordinator.matches(pendingPrimaryGeneration)) openScreens(); checkUpdates(true); if (getIntent().getBooleanExtra("updates", false)) { getIntent().removeExtra("updates"); showUpdates(); } if (getIntent().getBooleanExtra("input_settings", false)) { getIntent().removeExtra("input_settings"); showInputSettings(); } if (!scanned && settings.discoverOnOpen()) { scanned = true; scan(); } }
-    @Override protected void onStop() { if (trustedDevices != null) trustedDevices.cancel(); if (overflowMenu != null) overflowMenu.dismiss(); cancelMetadataProbe(false); updater.cancel(); cancelPairing(); if (diagnosticsDialog != null) diagnosticsDialog.dismiss(); if (discovery != null) { discovery.cancel(); discovery = null; scanButton.setEnabled(true); discoveryStatus.setText("Scan stopped. Choose Find nearby PCs to try again."); } super.onStop(); }
+    @Override protected void onStop() { if (usbCable != null) usbCable.stopped(); if (trustedDevices != null) trustedDevices.cancel(); if (overflowMenu != null) overflowMenu.dismiss(); cancelMetadataProbe(false); updater.cancel(); cancelPairing(); if (diagnosticsDialog != null) diagnosticsDialog.dismiss(); if (discovery != null) { discovery.cancel(); discovery = null; scanButton.setEnabled(true); discoveryStatus.setText("Scan stopped. Choose Find nearby PCs to try again."); } super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); }
-    @Override protected void onDestroy() { if (trustedDevices != null) trustedDevices.cancel(); cancelMetadataProbe(false); cancelPairing(); if (updater != null) updater.close(); if (updateDialog != null) updateDialog.dismiss(); if (aboutDialog != null) aboutDialog.dismiss(); if (settingsDialog != null) { settingsDialog.setOnDismissListener(null); settingsDialog.dismiss(); } super.onDestroy(); }
+    @Override protected void onDestroy() { if (usbCable != null) usbCable.cancel(); if (trustedDevices != null) trustedDevices.cancel(); cancelMetadataProbe(false); cancelPairing(); if (updater != null) updater.close(); if (updateDialog != null) updateDialog.dismiss(); if (aboutDialog != null) aboutDialog.dismiss(); if (settingsDialog != null) { settingsDialog.setOnDismissListener(null); settingsDialog.dismiss(); } super.onDestroy(); }
 }

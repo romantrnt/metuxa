@@ -75,6 +75,7 @@ private:
     std::chrono::steady_clock::time_point pairing_deadline_;
     bool pairing_open_ = false, request_new_identity_ = false;
     Gtk::Switch remember_;
+    Gtk::DropDown transport_;
     Gtk::Box trusted_box_{Gtk::Orientation::VERTICAL, 8};
     Gtk::Expander* legacy_pairing_ = nullptr;
     std::string pairing_id_;
