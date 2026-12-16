@@ -25,16 +25,21 @@ std::uint32_t next_ssrc() {
 }
 
 // READY is intentionally one small, strict JSON object, not a general parser.
-bool parse_ready_port(const std::string& body, std::uint16_t& port_out) {
-    if (body.size() < 10 || body.size() > 24 || body.compare(0,8,"{\"port\":") != 0 || body.back() != '}') return false;
-    std::size_t i=8; unsigned value=0;
-    if (body[i]<'1' || body[i]>'9') return false;
-    for (;i+1<body.size();++i) {
-        if (body[i]<'0' || body[i]>'9') return false;
-        value=value*10+static_cast<unsigned>(body[i]-'0');
-        if(value>65535) return false;
+bool parse_ready_port(std::string_view body, std::uint16_t& port_out, bool& extended) {
+    constexpr std::string_view prefix = "{\"port\":";
+    constexpr std::string_view option = ",\"q\":1}";
+    extended = body.ends_with(option);
+    if (!body.starts_with(prefix) || !body.ends_with('}')) return false;
+    body.remove_prefix(prefix.size());
+    if (body.size() <= (extended ? option.size() : 1)) return false;
+    body.remove_suffix(extended ? option.size() : 1);
+    if (body.size() > 5 || body.front() == '0') return false;
+    unsigned value = 0;
+    for (const char digit : body) {
+        if (digit < '0' || digit > '9') return false;
+        value = value * 10 + static_cast<unsigned>(digit - '0');
     }
-    if (!value) return false;
+    if (value > 65535) return false;
     port_out=static_cast<std::uint16_t>(value);
     return true;
 }
@@ -130,6 +135,7 @@ void RtpServer::on_disconnect() {
         std::lock_guard<std::mutex> lk(peer_mu_);
         was_connected = session_connected_;
         session_connected_ = false;
+        ++peer_generation_;
         peer_streaming_ = false;
         peer_udp_ = {};
         media_send_.clear(); media_receive_.clear();
@@ -159,6 +165,7 @@ void RtpServer::on_connect(const sockaddr_in& peer) {
     if (display_failed_) throw std::runtime_error("Virtual monitor needs sharing to be restarted");
     {
         std::lock_guard<std::mutex> lk(peer_mu_);
+        ++peer_generation_;
         peer_udp_ = peer;
         peer_udp_.sin_port = 0;
         peer_streaming_ = false;
@@ -191,7 +198,7 @@ void RtpServer::send_hello() {
              << "\"video\":{\"codec\":\"" << codec << "\",\"width\":" << video_.width
              << ",\"height\":" << video_.height << ",\"fps\":" << video_.fps_num
              << ",\"pt\":" << unsigned(rtp::kVideoPayloadType) << ",\"ssrc\":" << video_ssrc_
-             << ",\"clock\":" << rtp::kVideoClockRate << "}";
+             << ",\"clock\":" << rtp::kVideoClockRate << ",\"feedback\":1}";
         if (audio_enabled_ && id_ == 0)
             body << ",\"audio\":{\"codec\":\"opus\",\"rate\":" << audio_rate_
                  << ",\"channels\":" << audio_channels_ << ",\"pt\":" << unsigned(rtp::kOpusPayloadType)
@@ -212,7 +219,8 @@ bool RtpServer::send_secure(const std::uint8_t* data, std::size_t size) {
 void RtpServer::on_message(const signal::Message& m) {
     if (m.type == signal::Type::kReady) {
         std::uint16_t port = 0;
-        if (!parse_ready_port(m.body, port)) {
+        bool extended = false;
+        if (!parse_ready_port(m.body, port, extended)) {
             std::fprintf(stderr, "[rtp] malformed READY\n");
             throw std::runtime_error("Invalid READY");
         }
@@ -225,6 +233,9 @@ void RtpServer::on_message(const signal::Message& m) {
                 return;
             }
             peer_udp_.sin_port = htons(port);
+            feedback_.reset(extended, quality::Clock::now());
+            queue_wait_ = {};
+            send_time_ = {};
             peer_streaming_ = true;
             if (pacer_) pacer_->set_stream_rate(id_, pacing_kbps_);
         }
@@ -353,6 +364,7 @@ void RtpServer::sender_loop() {
             send_q_.pop_front();
             queued_packets_ -= frame.packets.size();
         }
+        const auto dequeued = quality::Clock::now();
         for (const auto& pkt : frame.packets) {
             if (!running_) break;
             send_repairs();
@@ -379,6 +391,10 @@ void RtpServer::sender_loop() {
                     send_drops_.fetch_add(1, std::memory_order_relaxed);
                     request_keyframe = true;
                 } else {
+                    if (&pkt == &frame.packets.front())
+                        queue_wait_.add(dequeued - (frame.deadline - kMaxSendAge));
+                    if (&pkt == &frame.packets.back())
+                        send_time_.add(quality::Clock::now() - dequeued);
                     video_retx_.record(rtp::seq_of(pkt), pkt);
                     video_pkts_.fetch_add(1, std::memory_order_relaxed);
                     video_octets_.fetch_add(pkt.size(),
@@ -485,27 +501,37 @@ void RtpServer::nack_loop() {
                 const std::uint64_t pkts = video_pkts_.load();
                 const std::uint64_t retx = video_retx_count_.load();
                 const std::uint64_t drops = send_drops_.load();
-                std::fprintf(
-                    stderr,
-                    "[monitor %d stats] %llu pkt/s, %llu retx/s, "
-                    "%llu qdrop/s, loss %.1f%%\n",
-                    id_, static_cast<unsigned long long>(pkts - prev_pkts),
-                    static_cast<unsigned long long>(retx - prev_retx),
-                    static_cast<unsigned long long>(drops - prev_drops),
-                    static_cast<double>(
-                        last_loss_.load(std::memory_order_relaxed)) *
-                        100.0);
                 const auto requested = video_nack_requests_ - prev_nacks;
                 const float repair_fraction = std::min(
                     1.0f, static_cast<float>(requested) /
                               std::max<std::uint64_t>(1, pkts - prev_pkts));
-                float pressure = std::max(last_loss_.load(), repair_fraction);
-                if (drops > prev_drops) pressure = std::max(pressure, 0.1f);
-                if (on_loss_report &&
-                    (now - last_rr_ < std::chrono::seconds(2) ||
-                     requested > 0 || drops > prev_drops)) {
-                    on_loss_report(pressure);
+                quality::Quality result;
+                quality::Samples queue, send;
+                quality::Feedback feedback;
+                {
+                    std::lock_guard<std::mutex> lk(peer_mu_);
+                    if (!peer_streaming_) continue;
+                    result = feedback_.take(now, repair_fraction, drops > prev_drops);
+                    feedback = feedback_;
+                    queue = queue_wait_;
+                    send = send_time_;
                 }
+                std::fprintf(
+                    stderr,
+                    "[monitor %d stats] %llu pkt/s, %llu retx/s, %llu qdrop/s, loss %.1f%%; "
+                    "resolved=%llu reorder=%llu repaired=%llu expired=%llu "
+                    "p50/95/99_us queue=%s send=%s rtt=%s jitter=%s\n",
+                    id_, static_cast<unsigned long long>(pkts - prev_pkts),
+                    static_cast<unsigned long long>(retx - prev_retx),
+                    static_cast<unsigned long long>(drops - prev_drops),
+                    static_cast<double>(feedback.loss()) * 100.0,
+                    static_cast<unsigned long long>(result.samples),
+                    static_cast<unsigned long long>(result.reordered),
+                    static_cast<unsigned long long>(result.repaired),
+                    static_cast<unsigned long long>(result.expired),
+                    queue.summary().c_str(), send.summary().c_str(),
+                    feedback.rtt().c_str(), feedback.jitter().c_str());
+                if (on_loss_report && result.pressure) on_loss_report(*result.pressure);
                 prev_nacks = video_nack_requests_;
                 prev_pkts = pkts;
                 prev_retx = retx;
@@ -518,6 +544,7 @@ void RtpServer::nack_loop() {
 void RtpServer::handle_rtcp(const std::uint8_t* data, std::size_t size,
                             const sockaddr_in& from) {
     std::vector<std::uint8_t> plain;
+    std::uint64_t generation;
     {
         std::lock_guard<std::mutex> lk(peer_mu_);
         if (!peer_streaming_ || from.sin_family != AF_INET ||
@@ -526,6 +553,7 @@ void RtpServer::handle_rtcp(const std::uint8_t* data, std::size_t size,
             return;
         const auto now = std::chrono::steady_clock::now();
         if (now-rtcp_window_ >= std::chrono::seconds(1)) { rtcp_window_=now; rtcp_count_=0; }
+        generation = peer_generation_;
         if (++rtcp_count_ > 200 || !media_receive_.open(data,size,plain)) return;
     }
     auto now = std::chrono::steady_clock::now();
@@ -575,7 +603,7 @@ void RtpServer::handle_rtcp(const std::uint8_t* data, std::size_t size,
             auto retransmit = [&](std::uint16_t seq) {
                 if (video) ++video_nack_requests_;
                 std::scoped_lock lk(peer_mu_, send_mu_);
-                if (!peer_streaming_ || repair_q_.size() >= 64) return;
+                if (!peer_streaming_ || generation != peer_generation_ || repair_q_.size() >= 64) return;
                 for (const auto& queued : repair_q_)
                     if (queued.video == video &&
                         rtp::seq_of(queued.packet) == seq)
@@ -604,7 +632,7 @@ void RtpServer::handle_rtcp(const std::uint8_t* data, std::size_t size,
         // Receiver Report. Scan the report blocks for our video SSRC and
         // surface fraction-lost to the bitrate controller.
         const std::uint8_t rc = b0 & 0x1F;
-        if (pkt_len != 8 + std::size_t(rc) * 24) return;
+        if (pkt_len != 8 + std::size_t(rc) * 24 && !(rc == 1 && pkt_len == 52)) return;
         std::size_t off = 8;  // header + reporter SSRC
         for (std::uint8_t i = 0; i < rc && off + 24 <= pkt_len;
              ++i, off += 24) {
@@ -612,10 +640,10 @@ void RtpServer::handle_rtcp(const std::uint8_t* data, std::size_t size,
                 (static_cast<std::uint32_t>(data[off]) << 24) |
                 (data[off + 1] << 16) | (data[off + 2] << 8) | data[off + 3];
             if (block_ssrc != video_ssrc_) continue;
-            const float fraction_lost =
-                static_cast<float>(data[off + 4]) / 256.0f;
-            last_loss_.store(fraction_lost, std::memory_order_relaxed);
-            last_rr_ = std::chrono::steady_clock::now();
+            std::lock_guard<std::mutex> lk(peer_mu_);
+            if (generation != peer_generation_ || !peer_streaming_) return;
+            feedback_.report(data + off, pkt_len == 52 ? 44 : 24, now);
+            break;
         }
         return;
     }
@@ -653,7 +681,9 @@ void RtpServer::send_sender_report(std::uint32_t ssrc, std::uint64_t packets,
     put32(16, last_rtp_ts);
     put32(20, static_cast<std::uint32_t>(packets));
     put32(24, static_cast<std::uint32_t>(octets));
-    send_secure(sr, sizeof(sr));
+    const auto sent = quality::Clock::now();
+    if (send_secure(sr, sizeof(sr)) && ssrc == video_ssrc_)
+        feedback_.sent((ntp_msw << 16) | (ntp_lsw >> 16), sent);
 }
 
 }  // namespace metashare

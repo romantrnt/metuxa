@@ -20,6 +20,7 @@ final class SessionInputQueue {
         private final Object generation;
         private final String line;
         private boolean claimed;
+        final long offeredNs = System.nanoTime();
 
         private Pending(Session session, Object generation, String line) {
             this.session = session;

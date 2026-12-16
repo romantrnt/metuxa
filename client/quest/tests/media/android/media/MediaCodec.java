@@ -12,6 +12,11 @@ public final class MediaCodec {
     public static volatile CountDownLatch configureEntered,configureContinue;
     public final List<String> calls=new CopyOnWriteArrayList<>();
     public final Thread owner=Thread.currentThread();
+    public interface OnFrameRenderedListener { void onFrameRendered(MediaCodec c,long pts,long ns); }
+    public OnFrameRenderedListener rendered;
+    public void setOnFrameRenderedListener(OnFrameRenderedListener listener, Handler handler) {
+        call("observe"); rendered = listener;
+    }
     public Callback callback; public Handler handler;
     public volatile CountDownLatch resetEntered,resetContinue;
     public volatile boolean released;

@@ -43,11 +43,11 @@ public final class RtpReceiver {
     }
 
     private static final byte[] START_CODE = {0, 0, 0, 1};
-    private static final int JITTER_MAX = 512;  // memory bound; time controls playout
-    private static final long REPAIR_BUDGET_MS = 30;
+    private static final int JITTER_MAX = 512;
+    private static final long REPAIR_BUDGET_MS = VideoFeedback.REPAIR_MS;
     // Largest gap we try to repair with NACKs; anything bigger is hopeless
     // (e.g. a long stall) and cheaper to fix with a single PLI + keyframe.
-    private static final int NACK_MAX_GAP = 256;
+    private static final int NACK_MAX_GAP = VideoFeedback.MAX_GAP;
     private static final long RR_INTERVAL_MS = 1000;  // receiver report cadence
 
     private final Object sinkLock=new Object();
@@ -88,6 +88,14 @@ public final class RtpReceiver {
     private long statExpectedPrior = 0;  // snapshot at last RR
     private long statReceivedPrior = 0;
     private long lastRrMs = 0;
+    private final VideoFeedback feedback = new VideoFeedback();
+    private boolean extendedFeedback, configured;
+    private final StreamTimings.Window reorderHold = new StreamTimings.Window();
+
+    void enableExtendedFeedback(boolean supported) {
+        if (running) throw new IllegalStateException("Cannot switch feedback midstream");
+        extendedFeedback = supported;
+    }
 
     public RtpReceiver(VideoSink videoSink, AudioSink audioSink) {
         this.videoSink = (data,pts,keyframe)-> { synchronized(sinkLock) { if(running) videoSink.onFrame(data,pts,keyframe); } };
@@ -98,6 +106,7 @@ public final class RtpReceiver {
                           int videoClockRate, int audioSsrc, int audioPt,
                           int audioClockRate) {
         this.videoSsrc = videoSsrc;
+        configured = true;
         this.videoPt = videoPt;
         this.videoCodec = videoCodec;
         this.videoClockRate = videoClockRate;
@@ -217,6 +226,7 @@ public final class RtpReceiver {
                 }
 
                 HeldVideo hv = e.getValue();
+                reorderHold.addNs(System.nanoTime() - hv.receivedNs);
                 nextExtSeq = s + 1;
                 long ptsUsec = hv.ts * 1_000_000L / videoClockRate;
                 depack.feed(hv.payload, 0, hv.len, hv.marker, ptsUsec,
@@ -237,9 +247,14 @@ public final class RtpReceiver {
                 Log.w(TAG, "receive error: " + e.getMessage());
                 continue;
             }
+            long receivedNs = System.nanoTime();
             if (!pkt.getAddress().equals(remoteAddress) || pkt.getPort()!=remotePort) continue;
             byte[] data=decryptor.open(pkt.getData(),pkt.getOffset(),n);
             if(data==null || data.length<12) continue;
+            if ((data[1] & 255) == 200) {
+                feedback.senderReport(data, videoSsrc, receivedNs);
+                continue; // RTCP SR must never enter RTP assembly
+            }
             n=data.length;
             int off=0;
             if (((data[off] >>> 6) & 0x3) != 2) continue;
@@ -276,6 +291,12 @@ public final class RtpReceiver {
                     ext = highestExtSeq
                             + (short) (seq - (int) (highestExtSeq & 0xFFFF));
                 }
+                // open() above authenticated the whole header. MXG1 permits counters
+                // 1..2^32-1, so the lower four bytes are sufficient.
+                int c = pkt.getOffset() + 12;
+                long counter = ((buf[c] & 255L) << 24) | ((buf[c+1] & 255L) << 16)
+                        | ((buf[c+2] & 255L) << 8) | (buf[c+3] & 255L);
+                feedback.observe(ext, highestExtSeq, counter, ts, receivedNs);
                 statReceived++;
 
                 if (ext > highestExtSeq) {
@@ -335,6 +356,7 @@ public final class RtpReceiver {
         final boolean marker;
         final long ts;
         final long receivedMs = SystemClock.elapsedRealtime();
+        final long receivedNs = System.nanoTime();
         HeldVideo(byte[] payload, int len, boolean marker, long ts) {
             this.payload = payload;
             this.len = len;
@@ -385,7 +407,9 @@ public final class RtpReceiver {
             nack[14] = (byte) (blp >>> 8);
             nack[15] = (byte) blp;
             try {
+                long started = System.nanoTime();
                 sendSecure(nack);
+                feedback.sentNack(extPid, extPid + count + 1, started);
             } catch (Exception e) {
                 break;
             }
@@ -425,7 +449,7 @@ public final class RtpReceiver {
         }
         long cumLost = Math.max(0, Math.min(0x7FFFFF, expected - statReceived));
 
-        byte[] rr = new byte[32];
+        byte[] rr = new byte[extendedFeedback ? 52 : 32];
         rr[0] = (byte) 0x81;  // V=2, P=0, RC=1
         rr[1] = (byte) 201;   // PT=RR
         rr[2] = 0x00;         // length = 7 words (32 bytes)
@@ -445,9 +469,10 @@ public final class RtpReceiver {
         rr[17] = (byte) (extHigh >>> 16);
         rr[18] = (byte) (extHigh >>> 8);
         rr[19] = (byte) extHigh;
-        // bytes 20..23 interarrival jitter, 24..27 LSR, 28..31 DLSR: zero.
+        feedback.fill(rr, System.nanoTime());
         try {
             sendSecure(rr);
+            Log.i(TAG, feedback.timing() + " reorder_hold=" + reorderHold.summary());
         } catch (Exception e) {
             Log.w(TAG, "RR send failed: " + e.getMessage());
         }
@@ -458,7 +483,7 @@ public final class RtpReceiver {
     private void sendPli() {
         InetAddress addr = remoteAddress;
         int port = remotePort;
-        if (addr == null || port < 0 || socket == null || videoSsrc < 0) return;
+        if (addr == null || port < 0 || socket == null || !configured) return;
         byte[] pli = new byte[12];
         pli[0] = (byte) 0x81;  // V=2, P=0, FMT=1
         pli[1] = (byte) 206;  // PT=PSFB

@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public final class VideoDecoder {
 
     private static final String TAG = "VideoDecoder";
+    private final StreamTimings timings = new StreamTimings();
 
     public interface Listener {
         void onFirstFrameRendered();
@@ -50,6 +51,7 @@ public final class VideoDecoder {
         final long ptsUsec;
         final boolean keyframe;
         final long queuedMs = SystemClock.uptimeMillis();
+        final long queuedNs = System.nanoTime();
         PendingFrame(byte[] data, long ptsUsec, boolean keyframe) {
             this.data = data;
             this.ptsUsec = ptsUsec;
@@ -154,10 +156,24 @@ public final class VideoDecoder {
             codec = MediaCodec.createDecoderByType(mime);
             codec.setCallback(callback, cbHandler);
             codec.configure(buildFormat(), this.surface, null, 0);
+            observeRender();
             codec.start();
             initialized = true;
         });
         Log.i(TAG, "opened " + mime + " " + width + "x" + height);
+    }
+
+    private void observeRender() {
+        timings.clearPending();
+        try {
+            codec.setOnFrameRenderedListener((owner, pts, ns) -> {
+                if (owner == codec && !released && !recovering && !lifecycle.isClosed())
+                    timings.rendered(pts, ns);
+            }, cbHandler);
+        } catch (IllegalStateException | UnsupportedOperationException unsupported) {
+            // A device without render notifications still decodes normally.
+            Log.w(TAG, "Surface timing unavailable");
+        }
     }
 
     private MediaFormat buildFormat() {
@@ -216,6 +232,7 @@ public final class VideoDecoder {
             codec.reset();
             codec.setCallback(callback, cbHandler);
             codec.configure(buildFormat(), surface, null, 0);
+            observeRender();
             codec.start();
             Log.i(TAG, "codec recovered (reset + awaiting keyframe)");
         } catch (Exception e) {
@@ -244,10 +261,12 @@ public final class VideoDecoder {
                 // ahead of a held one and flip the picture backward.
                 if (latestQueuedPtsUsec != Long.MIN_VALUE &&
                         info.presentationTimeUs < latestQueuedPtsUsec - MAX_DECODED_AGE_US) {
+                    timings.output(info.presentationTimeUs, System.nanoTime(), 0, true);
                     c.releaseOutputBuffer(index, false);
                     return;
                 }
                 long renderNs = scheduleRender(info.presentationTimeUs);
+                timings.output(info.presentationTimeUs, System.nanoTime(), renderNs, false);
                 c.releaseOutputBuffer(index, renderNs);
             } catch (Exception ignored) {
                 return;
@@ -416,7 +435,10 @@ public final class VideoDecoder {
                 buf.clear();
                 buf.put(pending.data);
                 int flags = pending.keyframe ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                long submittedNs = System.nanoTime();
                 codec.queueInputBuffer(idx, 0, pending.data.length, pending.ptsUsec, flags);
+                timings.submit(pending.ptsUsec, pending.queuedNs, submittedNs);
+                if (timings.due(submittedNs)) Log.i(TAG, timings.summary());
                 latestQueuedPtsUsec = pending.ptsUsec;
                 keyframeDropStreak = 0;
                 diagFed++;

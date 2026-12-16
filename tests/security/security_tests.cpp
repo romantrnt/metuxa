@@ -153,8 +153,9 @@ static void metadata_probe_tests(const std::shared_ptr<security::ServerCredentia
         const auto hello=client.line();
         for (const char* key : {"s2c_key", "c2s_key"})
             require(field(hello,key)!=field(probe_hello,key), "normal stream receives fresh keys after metadata probe");
-        client.send("READY {\"port\":"+std::to_string(ntohs(address.sin_port))+"}\n");
-        require(client.line()=="START" && client.line()=="INPUT_STATE true", "normal READY succeeds after metadata probe");
+        require(number(hello,"feedback")==1, "quality profile offered");
+        client.send("READY {\"port\":"+std::to_string(ntohs(address.sin_port))+",\"q\":1}\n");
+        require(client.line()=="START" && client.line()=="INPUT_STATE true", "quality READY succeeds after metadata probe");
         require(eventually([&] { return started==1 && server.peer_count()==1 && keyframes==1; }),
                 "only full stream reports connected");
         server.broadcast_video(frame,sizeof(frame),33333,true);

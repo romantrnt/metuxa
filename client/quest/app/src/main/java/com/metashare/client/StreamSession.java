@@ -197,9 +197,11 @@ public final class StreamSession {
             receiver=new RtpReceiver(activeVideo::feed,activeAudio==null?null:activeAudio::feed);
             receiver.configure(videoSsrc,videoPt,codec,videoClock,audioSsrc,audioPt,audioClock);
             receiver.configureSecurity(endpoint.getAddress(),mediaPort,decryptor,encryptor);
+            boolean feedbackV1 = video.optInt("feedback", 0) == 1;
+            receiver.enableExtendedFeedback(feedbackV1);
             decoder.setKeyframeRequester(receiver::requestKeyframe);
             receiver.start(0);
-            sendLine(sigOut,"READY {\"port\":"+receiver.getLocalPort()+"}");
+            sendLine(sigOut,"READY {\"port\":"+receiver.getLocalPort()+(feedbackV1 ? ",\"q\":1}" : "}"));
             if(!"START".equals(sigIn.readLine())) throw new IOException("Expected START");
             final SessionInputQueue.Session inputSession;
             synchronized(this) {
@@ -211,6 +213,9 @@ public final class StreamSession {
             receiver.requestKeyframe();
             final Object writeLock=new Object();
             inputSender=new Thread(()->{
+                StreamTimings.Window inputWait = new StreamTimings.Window();
+                StreamTimings.Window inputWrite = new StreamTimings.Window();
+                long lastInputReportNs = System.nanoTime();
                 try {
                     while(sessionActive.get() && running) {
                         SessionInputQueue.Pending pending=inputQueue.take(inputSession);
@@ -220,7 +225,16 @@ public final class StreamSession {
                             // Claim only after waiting for any heartbeat write.
                             // UI policy changes never wait for this socket lock.
                             String line=inputQueue.claim(inputSession,pending);
-                            if(line!=null) sendLine(sigOut,line);
+                            if (line == null) continue;
+                            long startNs = System.nanoTime();
+                            sendLine(sigOut, line);
+                            inputWait.addNs(startNs - pending.offeredNs);
+                            inputWrite.addNs(System.nanoTime() - startNs);
+                        }
+                        if (System.nanoTime() - lastInputReportNs >= 2_000_000_000L) {
+                            lastInputReportNs = System.nanoTime();
+                            android.util.Log.i("MetuxaInput", "p50/95/99_us input_queue=" +
+                                    inputWait.summary() + " tls_write=" + inputWrite.summary());
                         }
                     }
                 } catch(InterruptedException ignored) { Thread.currentThread().interrupt(); }

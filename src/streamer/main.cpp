@@ -249,10 +249,7 @@ struct Pipeline {
 
     // Loss-based bitrate adaptation, driven by the client's RTCP receiver
     // reports (runs on the server's RTCP thread).
-    std::mutex abr_mu;
-    int abr_kbps = 0;  // current encoder target
-    std::chrono::steady_clock::time_point abr_last_down{};
-    std::chrono::steady_clock::time_point abr_clean_since{};
+    quality::RateControl abr;
     bool set_orientation(bool portrait) {
         std::lock_guard lock(encoder_mu);
         if (!running || !source || source->display_source() != display::Source::Virtual ||
@@ -299,15 +296,6 @@ struct Pipeline {
         if(source)source->stop();
     }
 };
-
-// Bitrate adaptation bounds/steps. On loss we cut hard (multiplicative
-// decrease), on a sustained clean link we creep back up toward the configured
-// maximum — classic AIMD, tuned slow so it never fights the jitter buffer.
-constexpr int kAbrMinKbps = 2000;
-constexpr float kAbrCutFactor = 0.6f;
-constexpr float kAbrGrowFactor = 1.08f;
-constexpr auto kAbrDownCooldown = std::chrono::seconds(2);
-constexpr auto kAbrGrowAfterClean = std::chrono::seconds(4);
 
 #if defined(METASHARE_HAVE_PORTAL) || defined(METASHARE_HAVE_MUTTER)
 // One capture→encode pipeline per audio channel. Encoded packets are fanned
@@ -687,41 +675,14 @@ int main(int argc, char** argv) {
         // Pace all video sends through the shared bucket, and adapt the
         // encoder bitrate to the loss the client reports (RTCP RRs).
         p->server->set_pacer(&pacer);
-        p->abr_kbps = opt.bitrate_kbps;
-        p->abr_last_down = std::chrono::steady_clock::now();
-        p->abr_clean_since = p->abr_last_down;
+        p->abr.reset(opt.bitrate_kbps, quality::Clock::now());
         p->server->set_pacing_bitrate(opt.bitrate_kbps);
-        p->server->on_loss_report = [raw = p.get(),
-                                     max_kbps = opt.bitrate_kbps](float lost) {
-            const auto now = std::chrono::steady_clock::now();
-            std::lock_guard<std::mutex> lk(raw->abr_mu);
-            int next = raw->abr_kbps;
-            if (lost > 0.02f) {
-                raw->abr_clean_since = now;
-                if (now - raw->abr_last_down >= kAbrDownCooldown) {
-                    next =
-                        std::max(std::min(kAbrMinKbps,max_kbps), static_cast<int>(raw->abr_kbps *
-                                                               kAbrCutFactor));
-                    raw->abr_last_down = now;
-                }
-            } else if (lost < 0.005f) {
-                if (now - raw->abr_clean_since >= kAbrGrowAfterClean &&
-                    raw->abr_kbps < max_kbps) {
-                    next = std::min(max_kbps, static_cast<int>(raw->abr_kbps *
-                                                               kAbrGrowFactor));
-                    raw->abr_clean_since = now;
-                }
-            } else {
-                // Moderate loss: hold and reset the clean-link timer.
-                raw->abr_clean_since = now;
-            }
-            if (next != raw->abr_kbps) {
-                std::fprintf(stderr,
-                             "[monitor %d] bitrate %d -> %d kbps "
-                             "(pressure %.1f%%)\n",
-                             raw->index, raw->abr_kbps, next,
-                             static_cast<double>(lost) * 100.0);
-                raw->abr_kbps = next;
+        p->server->on_loss_report = [raw = p.get()](float pressure) {
+            const auto previous = raw->abr.kbps;
+            const auto next = raw->abr.update(pressure, quality::Clock::now());
+            if (next != previous) {
+                std::fprintf(stderr, "[monitor %d] bitrate %d -> %d kbps (pressure %.1f%%)\n",
+                             raw->index, previous, next, static_cast<double>(pressure) * 100.0);
                 std::lock_guard lock(raw->encoder_mu);
                 raw->encoder->set_bitrate(next);
             }
@@ -747,9 +708,11 @@ int main(int argc, char** argv) {
         if (g_stop) break;
         p->running = true;
         auto* raw = p.get();
-        raw->thread = std::thread([raw] {
-            auto sink = [raw](const std::uint8_t* data, std::size_t size,
+        raw->thread = std::thread([raw, synthetic = opt.source == "test"] {
+            quality::EncodeTimeline timeline;
+            auto sink = [raw, &timeline](const std::uint8_t* data, std::size_t size,
                               std::int64_t pts_usec, bool key) {
+                timeline.complete(pts_usec, quality::Clock::now());
                 raw->server->set_pacing_bitrate(raw->encoder->bitrate_kbps());
                 raw->server->broadcast_video(data, size, pts_usec, key);
             };
@@ -811,6 +774,7 @@ int main(int argc, char** argv) {
                 if (!raw->running) break;
                 if (display_generation != raw->display_generation) {
                     last = nullptr;
+                    timeline = {};
                     display_generation = raw->display_generation;
                 }
                 // Poll source health even with no connected client. A revoked
@@ -844,6 +808,13 @@ int main(int argc, char** argv) {
                 if (enc_pts <= last_pts) enc_pts = last_pts + period_usec;
                 last_pts = enc_pts;
 
+                const auto submit = quality::Clock::now();
+                timeline.submit(enc_pts, submit, r > 0 && !synthetic ? pts : 0);
+                if (timeline.report_due(submit)) {
+                    std::fprintf(stderr, "[monitor %d timing] p50/95/99_us "
+                                 "capture_age=%s encode=%s\n", raw->index,
+                                 timeline.source_age.summary().c_str(), timeline.encode.summary().c_str());
+                }
                 if (!raw->encoder->encode(last, enc_pts, sink, thread_err)) {
                     std::fprintf(stderr, "[monitor %d] encode error: %s\n",
                                  raw->index, thread_err.c_str());

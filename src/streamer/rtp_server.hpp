@@ -21,6 +21,7 @@
 #include "input_event.hpp"
 #include "display_control.hpp"
 #include "pacer.hpp"
+#include "video_feedback.hpp"
 #include "protocol.hpp"
 #include "rtp_packetizer.hpp"
 #include "signaling.hpp"
@@ -205,9 +206,11 @@ class RtpServer {
     // nack_loop().
     int id_ = 0;
     std::atomic<std::uint64_t> video_retx_count_{0};
-    std::atomic<float> last_loss_{0.0f};
+    quality::Feedback feedback_; // peer_mu_, only for this authenticated session
+    std::uint64_t peer_generation_ = 0;
+    quality::Samples queue_wait_, send_time_;
     std::uint64_t video_nack_requests_ = 0;  // RTCP thread only
-    std::chrono::steady_clock::time_point last_rr_{};
+
 };
 
 }  // namespace metashare

@@ -1,0 +1,137 @@
+package com.metashare.client;
+
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.HexFormat;
+
+public final class FeedbackReplay {
+    private static int checks;
+    private static final long MS = 1_000_000;
+    private static void check(boolean ok) {
+        if (!ok) throw new AssertionError("check " + checks);
+        checks++;
+    }
+    private static ByteBuffer report(VideoFeedback feedback, long now) {
+        byte[] out = new byte[52];
+        feedback.fill(out, now);
+        return ByteBuffer.wrap(out);
+    }
+    private static void replay(String label, int burst, int reorderMs, int rttMs, int missingMs,
+                               boolean originals, boolean repairs) {
+        VideoFeedback f = new VideoFeedback();
+        // 50 groups of 20 packets; each has the same holes in sender order.
+        // The send counter deliberately jumps over audio/SR records.
+        long base = 65520;
+        long high = -1;
+        int requests = 0;
+        long[] repairUs = new long[1000];
+        int observations = 0;
+        for (int b = 0; b < 50; b++) {
+            long now = (b * 200L + 1) * MS;
+            long seq = base + b * 20L;
+            long ctr = 1 + 100 * b;
+            long ts = (0xfffffff0L + b * 18_000L) & 0xffffffffL;
+            f.observe(seq, high, ctr, ts, now);
+            high = seq;
+            // No reorder grace is introduced before requesting recovery.
+            long nackNs = now + MS;
+            for (int i = burst + 1; i < 20; i++) {
+                if (seq + i > high + 1) requests += (int)(seq + i - high - 1);
+                f.observe(seq + i, high, ctr + i * 2L, ts, nackNs);
+                high = seq + i;
+            }
+            f.sentNack(seq + 1, seq + 1 + burst, nackNs);
+            int rtt = rttMs + (b % 5) * missingMs;
+            for (int which = 0; which < 2; which++) {
+                boolean original = (which == 0) == (reorderMs <= rtt);
+                if (!(original ? originals : repairs)) continue;
+                long at = nackNs + MS * (original ? reorderMs : rtt);
+                for (int i = 1; i <= burst; i++) {
+                    f.observe(seq + i, high, original ? ctr + i * 2L : ctr + 50 + i, ts, at);
+                    if (!original && !originals && at - nackNs < 30 * MS)
+                        repairUs[observations++] = (at - nackNs) / 1000;
+                }
+            }
+        }
+        ByteBuffer out = report(f, 10_080 * MS);
+        check(out.getInt(32) == VideoFeedback.EXTENSION && out.getInt(36) == 1000);
+        check(out.getInt(40) == (originals && reorderMs < 30 ? requests : 0));
+        check(out.getInt(44) == observations);
+        check(out.getInt(48) == requests - out.getInt(40) - out.getInt(44));
+        Arrays.sort(repairUs, 0, observations);
+        String pct = observations == 0 ? "-" :
+            repairUs[(observations - 1) / 2] + "/" +
+            repairUs[(observations * 95 - 1) / 100] + "/" + repairUs[(observations * 99 - 1) / 100];
+        if (label.equals("lossJitter")) {
+            check(f.timing().contains("nack_to_rtx=24000/28000/28000(n=60)"));
+            check(f.timing().contains("nack_to_late_rtx=32000/36000/36000(n=40)"));
+        } else if (label.equals("late100ms")) {
+            check(f.timing().contains("nack_to_rtx=- "));
+            check(f.timing().contains("nack_to_late_rtx=120000/140000/140000(n=50)"));
+        }
+        System.err.println(label + " " + f.timing());
+        System.out.println(label + " " + requests + " " + pct + " " +
+                HexFormat.of().formatHex(out.array(), 8, 52));
+        check(report(f, 11_000 * MS).getInt(36) == 0);
+    }
+    public static void main(String[] args) {
+        replay("clean", 0, 0, 3, 0, true, false);
+        replay("reorder1", 1, 1, 3, 1, true, true);
+        replay("reorderBurst", 4, 10, 17, 1, true, true);
+        replay("reorderAfterRTX", 1, 20, 3, 1, true, true);
+        replay("loss", 1, 0, 3, 1, false, true);
+        replay("lossBurst", 4, 0, 8, 3, false, true);
+        replay("lossJitter", 2, 0, 20, 4, false, true);
+        replay("late100ms", 1, 0, 100, 10, false, true);
+        replay("noRTX", 1, 0, 0, 0, false, false);
+        VideoFeedback f = new VideoFeedback();
+        f.observe(65535, -1, 0xfffffffeL, 0xffffffffL - 899, 100 * MS);
+        f.observe(65536, 65535, 0xffffffffL, 0, 110 * MS);
+        check(report(f, 120 * MS).getInt(20) == 0);
+        // One lost packet straddles the report boundary; reordering is not
+        // permanent loss and no pending slot is counted twice.
+        f.observe(65538, 65536, 7, 1800, 150 * MS);
+        check(report(f, 151 * MS).getInt(36) == 1);
+        f.observe(65537, 65538, 4, 900, 159 * MS);
+        ByteBuffer crossing = report(f, 190 * MS);
+        check(crossing.getInt(36) == 1 && crossing.getInt(40) == 1);
+        // SR echo needs the right authenticated video SSRC and a recent SR.
+        byte[] sr = new byte[28];
+        ByteBuffer.wrap(sr).putInt(0x80c80006).putInt(55).putLong(0x1122334455667788L);
+        check(!f.senderReport(sr, 77, 200 * MS));
+        check(!f.senderReport(new byte[12], 55, 200 * MS));
+        check(f.senderReport(sr, 55, 200 * MS));
+        ByteBuffer got = report(f, 450 * MS);
+        check(got.getInt(24) == 0x33445566 && got.getInt(28) == 16384);
+        check(report(f, 5500 * MS).getInt(24) == 0);
+        byte[] legacy = new byte[32];
+        f.fill(legacy, 5600 * MS);
+        check(legacy[3] == 7);
+        // Huge gap, replay-window pressure, expired reorder, independent restart.
+        VideoFeedback storm = new VideoFeedback();
+        storm.observe(0,-1,1,0,0);
+        long end = 0;
+        for (int i=1; i<=100; i++) {
+            storm.observe(end+257,end,1 + 257L*i,i,100*i);
+            end += 257;
+        }
+        storm.observe(end+301,end,1+end+301,0,11*MS);
+        ByteBuffer totals = report(storm, 80*MS);
+        check(totals.getInt(36) == end+302 && totals.getInt(48) == 25_900);
+        check(report(new VideoFeedback(), 100*MS).getInt(36) == 0);
+        StreamTimings t = new StreamTimings();
+        t.submit(8, 2*MS, 4*MS);
+        t.output(8, 5*MS, 13*MS, false);
+        t.rendered(8, 16*MS);
+        check(t.summary().contains("decoder_queue=2000/2000/2000(n=1)"));
+        check(t.summary().contains("codec=1000/1000/1000(n=1)"));
+        check(t.summary().contains("scheduled=8000/8000/8000(n=1)"));
+        check(t.summary().contains("to_surface=11000/11000/11000(n=1)"));
+        t.submit(9, 4*MS, 5*MS);
+        t.clearPending();
+        t.output(9, 10*MS, 11*MS, false);
+        t.rendered(9, 15*MS);
+        check(t.summary().contains("to_surface=11000/11000/11000(n=1)"));
+        System.err.println("Java timing & network classification: " + checks + " checks");
+    }
+}
