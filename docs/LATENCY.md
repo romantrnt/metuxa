@@ -81,6 +81,30 @@ replay adds known low cadence, short recovered gaps, growing PTS debt
 and each possible terminal cut. Those tests do not launch the marker
 panel, measure photons or capture a desktop.
 
+## Separate passive video from Quest control
+
+Lag reported after several seconds does not identify which end the person
+was using. In the next authorized headset bench, run the same repeatable
+scene twice with matching codec, cap, refresh, panel count and link:
+
+1. **Passive host motion:** replay the motion on the host with Quest input
+   disabled. Read host capture/encode/send, the Quest continuity records,
+   and source-screen → lens latency.
+2. **Quest-controlled motion:** produce the same scene changes with small,
+   scripted-equivalent controller/mouse actions on the test fixture. Keep
+   input-to-host response separate from host-screen → lens. A single
+   recording may include a visible input trigger, the host marker, and
+   the lens so those intervals share one acquisition clock. The host
+   action receipt alone is not visible motion.
+
+`MetuxaInput` describes local input queue and **completed** TLS writes.
+It cannot show that the host applied the action, and an indefinitely
+stalled write may produce no next report. During a suspected transport
+stall correlate an independent input offer/claim observer or the host
+action receipt with the recording. Do not subtract raw headset/host
+timestamps, replay a real user's clicks or add an input permission to
+collect this evidence.
+
 ## First picture after connecting
 
 A Quest stream reports one `join_us` line per connection attempt. Each
