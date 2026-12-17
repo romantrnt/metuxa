@@ -136,12 +136,27 @@ public final class FeedbackReplay {
         check(queue.poll(3,118*MS).getValue()==4);
         for (int i=0;i<=VideoReorder.MAX;i++) queue.put(10+i, i, 200*MS);
         check(queue.poll(6,201*MS).getValue()==0);
+        StreamTimings.Cadence cadence = new StreamTimings.Cadence();
+        long stamp = Long.MAX_VALUE - 2 * MS;
+        cadence.record(stamp);
+        cadence.record(stamp); // duplicate callbacks must not inflate cadence
+        cadence.record(stamp - MS);
+        cadence.record(stamp += 40_000 * MS);
+        for (int i = 0; i < 128; i++) cadence.record(stamp += 13_889_000L);
+        check(cadence.summary().equals("130@72.0Hz,max_gap_us=40000000,over50ms=1"));
         StreamTimings t = new StreamTimings();
         t.submit(8, 2*MS, 4*MS);
+        t.decoded(5*MS, true);
+        t.released(6*MS, 5*MS);
+        t.replaced();
+        t.nonForward();
         t.output(8, 5*MS, 13*MS, false);
         check(!t.rendered(8, 4*MS));
         check(t.rendered(8, 16*MS));
         check(!t.rendered(8, 17*MS));
+        check(t.summary().contains("handoff=1000/1000/1000(n=1)"));
+        check(t.summary().contains("behind=1 superseded=1 non_forward=1"));
+        check(t.summary().contains("surface=1@"));
         check(t.summary().contains("decoder_queue=2000/2000/2000(n=1)"));
         check(t.summary().contains("codec=1000/1000/1000(n=1)"));
         check(t.summary().contains("scheduled=8000/8000/8000(n=1)"));

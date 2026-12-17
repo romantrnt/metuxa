@@ -26,6 +26,29 @@ Host measurements use a monotonic clock. `capture_seq` counts deliveries from th
 
 Inspect queue age, send span, retransmissions, RTT and drops per monitor. An SR/RR RTT estimate is not either one-way delay. The receiver records codec queue delay, codec time, scheduled presentation target and the Android surface callback as separate observations. A [rendered Surface](https://developer.android.com/reference/android/media/MediaCodec.OnFrameRenderedListener) is not lens scanout. Do not sum p95s or subtract times from different devices. Never publish raw status-pipe output, private frames or connection credentials.
 
+For a freeze, record a quiet start and at least 60 seconds of interaction.
+Do not infer a timeout just from the second the symptom appears. Compare the
+following **independent** measurements over that interval:
+
+- Linux's selected fps paces submissions. Capture count and repeat deltas
+  distinguish fresh source deliveries from repeat submissions, not unique
+  pixel content. Also inspect encoder time, send span, repair and drop counts.
+- Quest `VideoDecoder` logs decoded outputs (`ready`), buffers handed to the
+  Surface (`released`) and matched render notifications (`surface`).
+  `behind` counts outputs more than 50 ms behind the latest submitted input
+  PTS; `superseded` means a fresher output really was ready before handoff.
+  `non_forward` is a duplicate or out-of-order PTS. `handoff` measures
+  callback-to-release, overlapping the scheduling and Surface intervals.
+  Render notifications can be batched or absent.
+- Quest `MetuxaPanel` records TextureView buffer updates and Android's
+  reported display Hz. The app display may be virtual; neither is the
+  physical panel refresh, number of unique images, nor motion-to-photon.
+- Each cadence uses the most recent 128 positive intervals for rate, while
+  event counts, worst completed gap and gaps over 50 ms are cumulative.
+  A single freeze can disappear from p99 but not the gap maximum. A complete
+  stop may leave no final sample; check the preceding and next reports.
+
+
 Run `sh tests/latency/run.sh` for deterministic checks. These tests do not launch the marker panel or capture the desktop.
 
 ## First picture after connecting

@@ -64,6 +64,46 @@ final class StreamTimings {
         }
     }
 
+    // A percentile over delivered frames can be excellent during a complete
+    // freeze. Keep lifetime event/long-gap counts and the worst gap as well as
+    // a rate over the last 128 intervals. No media identifiers or wall clocks.
+    static final class Cadence {
+        private final long[] intervals = new long[128];
+        private long lastNs, totalNs, seen, worstNs, longGaps;
+        void record(long nowNs) {
+            if (seen != 0) {
+                long gap = nowNs - lastNs;
+                if (gap <= 0) return; // batched or delayed surface notification
+                int slot = (int)((seen - 1) % intervals.length);
+                totalNs += gap - intervals[slot];
+                intervals[slot] = gap;
+                worstNs = Math.max(worstNs, gap);
+                if (gap > 50_000_000L) longGaps++;
+            }
+            seen++;
+            lastNs = nowNs;
+        }
+        String summary() {
+            long tenths = totalNs <= 0 ? 0 :
+                    (Math.min(seen - 1, intervals.length) * 10_000_000_000L + totalNs / 2) / totalNs;
+            return seen + "@" + tenths / 10 + "." + tenths % 10 + "Hz,max_gap_us=" +
+                    worstNs / 1000 + ",over50ms=" + longGaps;
+        }
+    }
+    private final Cadence ready = new Cadence(), releases = new Cadence(), presented = new Cadence();
+    private final Window handoff = new Window();
+    private long behind, superseded, outOfOrder;
+    void decoded(long nowNs, boolean lagging) {
+        ready.record(nowNs);
+        if (lagging) behind++;
+    }
+    void replaced() { superseded++; }
+    void nonForward() { outOfOrder++; }
+    void released(long nowNs, long decodedNs) {
+        releases.record(nowNs);
+        handoff.addNs(nowNs - decodedNs);
+    }
+
     // The output callback is not a render event. Keep the target and the
     // OnFrameRenderedListener timestamp distinct. A surface render timestamp
     // is not a measurement of the headset's optical scanout.
@@ -107,6 +147,7 @@ final class StreamTimings {
             if (f.active && f.decoded && f.pts == pts) {
                 if (renderedNs - f.decodedNs < 0) return false;
                 surface.addNs(renderedNs - f.decodedNs);
+                presented.record(renderedNs);
                 f.active = false;
                 return true;
             }
@@ -125,6 +166,9 @@ final class StreamTimings {
     String summary() {
         return "p50/95/99_us decoder_queue=" + waiting.summary() + " codec=" + decoding.summary()
                 + " scheduled=" + scheduled.summary() + " to_surface=" + surface.summary()
-                + " stale=" + stale + " unmatched=" + evicted;
+                + " handoff=" + handoff.summary() + " stale=" + stale + " unmatched=" + evicted
+                + " behind=" + behind + " superseded=" + superseded + " non_forward=" + outOfOrder
+                + " ready=" + ready.summary() + " released=" + releases.summary()
+                + " surface=" + presented.summary();
     }
 }

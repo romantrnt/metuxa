@@ -113,6 +113,152 @@ public final class MediaLifecycleTests {
         codec.rendered.onFrameRendered(codec,55,System.nanoTime());
         check(frames.get()==1, "No stale Surface callback after release");
     }
+    /** Checkpoint *after* tasks posted by this batch of callbacks, not before. */
+    private static void batch(MediaCodec codec, Runnable callbacks) throws Exception {
+        var end = new CountDownLatch(1);
+        check(codec.handler.post(() -> {
+            try { callbacks.run(); }
+            finally { codec.handler.post(end::countDown); }
+        }), "callback batch admitted");
+        await(end);
+    }
+
+    private static void input(VideoDecoder decoder, MediaCodec codec, long pts, boolean key) {
+        decoder.feed(new byte[]{0, 0, 1, 0x26, 1}, pts, key);
+        codec.callback.onInputBufferAvailable(codec, 0);
+    }
+
+    private static void output(MediaCodec codec, int index, long pts) {
+        var info = new MediaCodec.BufferInfo();
+        info.presentationTimeUs = pts;
+        info.size = 5;
+        codec.callback.onOutputBufferAvailable(codec, index, info);
+    }
+
+    private static void decoderDepthIsNotABacklog() throws Exception {
+        var first = new AtomicInteger();
+        var decoder = video(new Surface(), first);
+        var codec = latest();
+        try {
+            // At 72 Hz the 4-input lead is 55.556 ms. There is a fresh decoded
+            // frame every callback turn; none may be skipped just for this lag.
+            for (int i = 0; i < 100; i++) {
+                final int frame = i;
+                batch(codec, () -> {
+                    input(decoder, codec, frame * 13_889L, frame == 0);
+                    if (frame >= 4) output(codec, (frame - 4) % 8, (frame - 4) * 13_889L);
+                });
+            }
+            check(codec.submitted == 96 && codec.discarded == 0 && first.get() == 1,
+                    "steady four-frame decode depth must not starve presentation");
+            batch(codec, () -> {
+                output(codec, 0, 96 * 13_889L);
+                output(codec, 1, 96 * 13_889L);
+                output(codec, 2, 95 * 13_889L);
+                output(codec, 3, 97 * 13_889L);
+            });
+            check(codec.submitted == 98 && codec.discarded == 2 && codec.lastIndex == 3,
+                    "duplicate and backward decoded timestamps cannot rewind the image");
+        } finally { decoder.release(); }
+    }
+
+    private static void preferFreshDecodedOutput() throws Exception {
+        var surface = new Surface();
+        var decoder = video(surface, new AtomicInteger());
+        var codec = latest();
+        try {
+            batch(codec, () -> {
+                for (int i = 0; i < 8; i++) input(decoder, codec, i * 15_000L, i == 0);
+                output(codec, 0, 0);
+                output(codec, 1, 15_000);
+                output(codec, 2, 30_000);
+                output(codec, 3, 30_000);  // duplicate of pending
+                output(codec, 4, 15_000);  // backward
+                output(codec, 5, 75_000);  // caught up
+                output(codec, 6, 90_000);
+            });
+            check(codec.submitted == 1 && codec.discarded == 6 && codec.lastIndex == 6,
+                    "only the latest ready result of a delayed burst reaches the surface");
+            batch(codec, () -> {
+                input(decoder, codec, 200_000, true);
+                output(codec, 0, 105_000);
+                surface.valid = false;
+            });
+            check(codec.submitted == 1 && codec.discarded == 7, "surface loss rejects the held index");
+            surface.valid = true;
+            batch(codec, () -> {
+                input(decoder, codec, 300_000, true);
+                output(codec, 0, 200_000);
+                codec.callback.onError(codec, new MediaCodec.CodecException());
+            });
+            check(codec.calls.contains("reset") && codec.submitted == 1,
+                    "codec reset cancels the previous pending output");
+            batch(codec, () -> {
+                input(decoder, codec, 1, true);
+                output(codec, 1, 1);
+            });
+            check(codec.submitted == 2 && codec.lastIndex == 1, "a new timeline follows codec recovery");
+        } finally { decoder.release(); }
+    }
+
+    private static void nonFrameOutputsAndSurfaceSwap() throws Exception {
+        var first = new AtomicInteger();
+        var decoder = video(new Surface(), first);
+        var codec = latest();
+        try {
+            batch(codec, () -> {
+                input(decoder, codec, 0, true);
+                var metadata = new MediaCodec.BufferInfo();
+                metadata.flags = MediaCodec.BUFFER_FLAG_CODEC_CONFIG;
+                metadata.size = 20;
+                codec.callback.onOutputBufferAvailable(codec, 0, metadata);
+                output(codec, 1, 0);
+            });
+            check(first.get() == 1 && codec.submitted == 1 && codec.lastIndex == 1 &&
+                    codec.discarded == 1, "codec config PTS cannot hide the first real frame");
+
+            Surface replacement = new Surface();
+            batch(codec, () -> {
+                input(decoder, codec, 10_000, false);
+                input(decoder, codec, 120_000, false);
+                decoder.setSurface(replacement); // queued before the pending output drain
+                output(codec, 2, 10_000);
+            });
+            check(codec.submitted == 1 && codec.discarded == 2 && codec.outputSurface == replacement,
+                    "surface swap frees the old pending index, exactly once");
+            batch(codec, () -> {
+                var eos = new MediaCodec.BufferInfo();
+                eos.flags = MediaCodec.BUFFER_FLAG_END_OF_STREAM;
+                eos.presentationTimeUs = 120_000;
+                eos.size = 0;
+                codec.callback.onOutputBufferAvailable(codec, 3, eos);
+                eos.size = 8;
+                codec.callback.onOutputBufferAvailable(codec, 4, eos);
+            });
+            check(codec.submitted == 2 && codec.discarded == 3 && codec.lastIndex == 4,
+                    "empty EOS has no timestamp; EOS with frame data can still render");
+        } finally { decoder.release(); }
+    }
+
+    private static void wrappingVideoClock() throws Exception {
+        var decoder = video(new Surface(), new AtomicInteger());
+        var codec = latest();
+        try {
+            long wrap = (1L << 32) * 1_000_000L / 90_000L;
+            batch(codec, () -> {
+                input(decoder, codec, wrap - 20_000, true);
+                output(codec, 2, wrap - 20_000);
+                input(decoder, codec, 5_000, false);
+                output(codec, 3, 5_000);
+                output(codec, 4, wrap - 10_000);
+                input(decoder, codec, 18_889, false);
+                output(codec, 5, 18_889);
+            });
+            check(codec.submitted == 3 && codec.lastIndex == 5 && codec.discarded == 1,
+                    "RTP clock rollover moves forward; a delayed pre-wrap callback does not");
+        } finally { decoder.release(); }
+    }
+
     private static void audioOwnership()throws Exception{
         AudioDecoder decoder=new AudioDecoder();decoder.init(48000,2);MediaCodec codec=latest();AudioTrack track=AudioTrack.latest;
         codec.handler.post(()->codec.callback.onInputBufferAvailable(codec,0));idle(codec);decoder.feed(new byte[]{1,2,3},0,3,0);idle(codec);check(codec.calls.contains("queue"),"Audio feed is queued on codec owner thread");
@@ -146,7 +292,10 @@ public final class MediaLifecycleTests {
         failing.await();failing.await();check(failedCalls.get()==1,"IOException still completes shutdown barrier");
     }
     public static void main(String[] args)throws Exception{
-        releaseRecoveryRace();deferredRecovery();partialInitialization();closeDuringInitialization();surfaceDuringInitialization();callbackThreadClose();presentationIsNotSubmission();audioOwnership();monitorReplacement();asynchronousSocketShutdown();
+        releaseRecoveryRace();deferredRecovery();partialInitialization();closeDuringInitialization();surfaceDuringInitialization();callbackThreadClose();presentationIsNotSubmission();
+        decoderDepthIsNotABacklog(); preferFreshDecodedOutput(); wrappingVideoClock();
+        nonFrameOutputsAndSurfaceSwap();
+        audioOwnership();monitorReplacement();asynchronousSocketShutdown();
         check(Looper.failure==null,"No fake Android ownership violations");System.out.println("metuxa media lifecycle: "+checks+" checks passed (fake Android, not hardware)");
     }
 }

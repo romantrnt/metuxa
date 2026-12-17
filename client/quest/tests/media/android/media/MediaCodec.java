@@ -7,6 +7,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 public final class MediaCodec {
     public static final int BUFFER_FLAG_KEY_FRAME=1;
+    public static final int BUFFER_FLAG_CODEC_CONFIG=2;
+    public static final int BUFFER_FLAG_END_OF_STREAM=4;
     public static final List<MediaCodec> instances=new CopyOnWriteArrayList<>();
     public static volatile boolean failConfigure;
     public static volatile CountDownLatch configureEntered,configureContinue;
@@ -35,10 +37,23 @@ public final class MediaCodec {
     public ByteBuffer getInputBuffer(int index){call("input");return ByteBuffer.allocate(65536);}
     public ByteBuffer getOutputBuffer(int index){call("output");return ByteBuffer.allocate(65536);}
     public void queueInputBuffer(int index,int offset,int size,long pts,int flags){call("queue");}
-    public void releaseOutputBuffer(int index,boolean render){call("render");}
-    public void releaseOutputBuffer(int index,long renderNs){call("render");}
+    public int submitted, discarded, lastIndex = -1;
+    public long requestedNs = Long.MIN_VALUE;
+    public void releaseOutputBuffer(int index,boolean render) {
+        call("render");
+        if (render) throw new AssertionError("Unscheduled output");
+        discarded++;
+    }
+    public void releaseOutputBuffer(int index,long renderNs) {
+        call("render");
+        if (submitted > 0 && renderNs <= requestedNs)
+            throw new AssertionError("Non-forward render target");
+        submitted++;
+        lastIndex = index;
+        requestedNs = renderNs;
+    }
     public static void block(CountDownLatch entered,CountDownLatch resume){if(entered!=null)entered.countDown();if(resume!=null){boolean interrupted=false;for(;;)try{resume.await();break;}catch(InterruptedException e){interrupted=true;}if(interrupted)Thread.currentThread().interrupt();}}
-    public static final class BufferInfo {public int offset,size;public long presentationTimeUs;}
+    public static final class BufferInfo {public int offset,size,flags;public long presentationTimeUs;}
     public static final class CodecException extends RuntimeException {private static final long serialVersionUID=1L;public int getErrorCode(){return 1;}public boolean isRecoverable(){return true;}public boolean isTransient(){return false;}}
     public abstract static class Callback {
         public abstract void onInputBufferAvailable(MediaCodec codec,int index);

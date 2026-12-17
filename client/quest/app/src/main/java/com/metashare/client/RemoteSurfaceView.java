@@ -2,6 +2,8 @@ package com.metashare.client;
 
 import android.content.Context;
 import android.graphics.SurfaceTexture;
+import android.util.Log;
+import android.view.Display;
 import android.view.TextureView;
 
 /** GPU-composited video follows the same View transform used for inverse input dispatch. */
@@ -13,6 +15,8 @@ final class RemoteSurfaceView extends TextureView implements TextureView.Surface
     }
     private volatile RenderSurface target;
     private Listener listener;
+    private StreamTimings.Cadence textureUpdates;
+    private long lastReportNs;
     RemoteSurfaceView(Context context) { super(context); setOpaque(true); setSurfaceTextureListener(this); }
     void setRenderListener(Listener listener) { this.listener = listener; }
     RenderSurface.Lease acquireSurface() { RenderSurface current = target; return current == null ? null : current.acquire(); }
@@ -26,6 +30,8 @@ final class RemoteSurfaceView extends TextureView implements TextureView.Surface
         RenderSurface previous = target;
         if (previous != null && previous.texture == texture) return;
         target = new RenderSurface(texture);
+        textureUpdates = new StreamTimings.Cadence();
+        lastReportNs = System.nanoTime();
         if (previous != null) previous.retire();
         if (listener != null) listener.renderSurfaceAvailable();
     }
@@ -42,6 +48,19 @@ final class RemoteSurfaceView extends TextureView implements TextureView.Surface
         // cleanup. Returning true would let TextureView release them too early.
         return false;
     }
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) { }
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+        RenderSurface current = target;
+        if (current == null || current.texture != texture) return;
+        long nowNs = System.nanoTime();
+        textureUpdates.record(nowNs);
+        if (nowNs - lastReportNs < 2_000_000_000L) return;
+        lastReportNs = nowNs;
+        // A TextureView buffer update is not a distinct desktop change. The
+        // app display can be virtual; its refresh is not a lens measurement.
+        Display display = getDisplay();
+        String rate = display != null && display.isValid() ?
+                Float.toString(display.getRefreshRate()) : "-";
+        Log.i("MetuxaPanel", "android_display_hz=" + rate + " texture=" + textureUpdates.summary());
+    }
     @Override public boolean performClick() { super.performClick(); return true; }
 }

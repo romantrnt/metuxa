@@ -79,8 +79,28 @@ public final class VideoDecoder {
     private static final long LEAD_MS = 8;
     // Bound future holding even when a stalled decoder emits a burst.
     private static final long MAX_LEAD_MS = 16;
-    private static final long MAX_DECODED_AGE_US = 50_000;
+    private static final long COALESCE_LAG_US = 50_000;
     private volatile long latestQueuedPtsUsec = Long.MIN_VALUE;
+
+    // Once behind, coalesce outputs already waiting on the callback looper.
+    // An *input* queued ahead of us is not evidence of a fresher *output*.
+    // Only one output index may be held, only until the next handler turn.
+    // Never retain the platform-owned BufferInfo or extend the playout lead.
+    private final Runnable presentLatest = this::presentPendingOutput;
+    private int pendingOutput = -1;
+    private long pendingPtsUs, pendingDecodedNs;
+    private long newestDecodedPtsUs = Long.MIN_VALUE;
+
+    // Video RTP timestamps are 32-bit 90 kHz ticks converted to microseconds by
+    // RtpReceiver. Compare nearby timestamps modulo wrap; session restart and
+    // codec recovery establish a new sequence, independently of the host clock.
+    private static final long PERIOD_US = (1L << 32) * 1_000_000L / 90_000L;
+    private static long distanceUs(long newer, long older) {
+        long d = newer - older;
+        if (d < -PERIOD_US / 2) return d + PERIOD_US;
+        if (d > PERIOD_US / 2) return d - PERIOD_US;
+        return d;
+    }
 
     private MediaCodec codec;
     private final CodecLifecycle lifecycle = new CodecLifecycle("VideoDecoderCb");
@@ -149,6 +169,7 @@ public final class VideoDecoder {
         this.haveAnchor = false;
         this.lastRenderNs = 0;
         this.latestQueuedPtsUsec = Long.MIN_VALUE;
+        this.newestDecodedPtsUs = Long.MIN_VALUE;
         this.mime = "h265".equalsIgnoreCase(codecName)
                 ? MediaFormat.MIMETYPE_VIDEO_HEVC
                 : MediaFormat.MIMETYPE_VIDEO_AVC;
@@ -204,6 +225,9 @@ public final class VideoDecoder {
      */
     private void recover() {
         if (released || lifecycle.isClosed() || codec == null) return;
+        // onError invalidated its indices already. A watchdog-triggered
+        // recovery still owns any valid output until reset.
+        cancelPendingOutput(true);
         // If the output surface is gone (window closed/recreated), there is
         // nothing to render to — reconfiguring would just fail. Leave the gate
         // armed and let the Activity's surface-recreation path re-init us.
@@ -232,6 +256,7 @@ public final class VideoDecoder {
             haveAnchor = false;        // new IDR re-anchors the playout timeline
             lastRenderNs = 0;          // and restarts the forward-only clock
             latestQueuedPtsUsec = Long.MIN_VALUE;
+            newestDecodedPtsUs = Long.MIN_VALUE;
             keyframeDropStreak = 0;
             recoverRetries = 0;
             codec.reset();
@@ -259,27 +284,37 @@ public final class VideoDecoder {
         public void onOutputBufferAvailable(MediaCodec c, int index,
                                             MediaCodec.BufferInfo info) {
             if (released || lifecycle.isClosed() || recovering || c != codec) return;
-            try {
-                // Always schedule with an explicit, monotonically forward render
-                // time (never the 2-arg "render now" path): mixing immediate and
-                // timestamped releases on one surface can let a late frame land
-                // ahead of a held one and flip the picture backward.
-                if (latestQueuedPtsUsec != Long.MIN_VALUE &&
-                        info.presentationTimeUs < latestQueuedPtsUsec - MAX_DECODED_AGE_US) {
-                    timings.output(info.presentationTimeUs, System.nanoTime(), 0, true);
-                    c.releaseOutputBuffer(index, false);
-                    return;
-                }
-                long renderNs = scheduleRender(info.presentationTimeUs);
-                timings.output(info.presentationTimeUs, System.nanoTime(), renderNs, false);
-                c.releaseOutputBuffer(index, renderNs);
-            } catch (Exception ignored) {
+            // Config and empty EOS timestamps are not frame timestamps. Do not
+            // retire a pending frame or let a placeholder PTS hide real video.
+            if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0 ||
+                    ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0 && info.size == 0)) {
+                releaseDiscardedIndex(index);
                 return;
             }
-            if (!released && !lifecycle.isClosed() && !firstFrameDone) {
-                firstFrameDone = true;
-                if (listener != null) listener.onFirstFrameSubmitted();
+            final long pts = info.presentationTimeUs;
+            final long decodedNs = System.nanoTime();
+            timings.decoded(decodedNs, behind(pts));
+            if (newestDecodedPtsUs != Long.MIN_VALUE && distanceUs(pts, newestDecodedPtsUs) <= 0) {
+                timings.nonForward();
+                discardOutput(index, pts, decodedNs);
+                return;
             }
+            newestDecodedPtsUs = pts;
+            if (pendingOutput < 0 && !behind(pts)) {
+                presentOutput(index, pts, decodedNs);
+                return;
+            }
+            boolean alreadyPosted = pendingOutput >= 0;
+            if (alreadyPosted) {
+                // Another decoded output is genuinely ready. Keep only the
+                // freshest, without postponing the already queued drain task.
+                timings.replaced();
+                discardOutput(pendingOutput, pendingPtsUs, pendingDecodedNs);
+            }
+            pendingOutput = index;
+            pendingPtsUs = pts;
+            pendingDecodedNs = decodedNs;
+            if (!alreadyPosted && !cbHandler.post(presentLatest)) presentPendingOutput();
         }
 
         @Override
@@ -304,6 +339,7 @@ public final class VideoDecoder {
         @Override
         public void onError(MediaCodec c, MediaCodec.CodecException e) {
             if (released || lifecycle.isClosed() || c != codec) return;
+            cancelPendingOutput(false);
             // Re-arm the gate: whatever comes next, don't feed inter frames until
             // a keyframe re-establishes decodable state.
             synchronized (inputLock) { clearPendingInputs(); }
@@ -317,6 +353,73 @@ public final class VideoDecoder {
             cbHandler.post(VideoDecoder.this::recover);
         }
     };
+
+    private boolean behind(long pts) {
+        return latestQueuedPtsUsec != Long.MIN_VALUE &&
+                distanceUs(latestQueuedPtsUsec, pts) > COALESCE_LAG_US;
+    }
+
+    // All output operations are serialized on cbHandler, including reset and
+    // surface replacement. Never submit an old index to a new codec generation.
+    private void discardOutput(int index, long pts, long decodedNs) {
+        // A duplicate must not consume the timing entry of the original,
+        // which can still be waiting in this callback batch.
+        if (pendingOutput < 0 || pendingPtsUs != pts || pendingOutput == index)
+            timings.output(pts, decodedNs, 0, true);
+        releaseDiscardedIndex(index);
+    }
+
+    private void releaseDiscardedIndex(int index) {
+        try { codec.releaseOutputBuffer(index, false); }
+        catch (IllegalStateException | IllegalArgumentException ignored) { /* invalidated by codec error */ }
+    }
+
+    private void cancelPendingOutput(boolean validIndex) {
+        if (pendingOutput < 0) return;
+        cbHandler.removeCallbacks(presentLatest);
+        int index = pendingOutput;
+        pendingOutput = -1;
+        if (validIndex) discardOutput(index, pendingPtsUs, pendingDecodedNs);
+    }
+
+    private void presentPendingOutput() {
+        int index = pendingOutput;
+        pendingOutput = -1;
+        if (index < 0 || released || lifecycle.isClosed()) return;
+        if (recovering) {
+            discardOutput(index, pendingPtsUs, pendingDecodedNs);
+            return;
+        }
+        presentOutput(index, pendingPtsUs, pendingDecodedNs);
+    }
+
+    private void presentOutput(int index, long pts, long decodedNs) {
+        if (surface == null || !surface.isValid()) {
+            discardOutput(index, pts, decodedNs);
+            return;
+        }
+        final long renderNs;
+        if (behind(pts)) {
+            // No newer decoded frame arrived. Keep moving, with no additional
+            // jitter cushion while behind; never schedule before a held frame.
+            haveAnchor = false;
+            renderNs = lastRenderNs = Math.max(System.nanoTime(), lastRenderNs + 1);
+        } else {
+            renderNs = scheduleRender(pts);
+        }
+        try {
+            codec.releaseOutputBuffer(index, renderNs);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            timings.output(pts, decodedNs, 0, true);
+            return;
+        }
+        timings.released(System.nanoTime(), decodedNs);
+        timings.output(pts, decodedNs, renderNs, false);
+        if (!released && !lifecycle.isClosed() && !firstFrameDone) {
+            firstFrameDone = true;
+            if (listener != null) listener.onFirstFrameSubmitted();
+        }
+    }
 
     /**
      * Map a decoded frame's PTS to a target render time on the system monotonic
@@ -477,6 +580,7 @@ public final class VideoDecoder {
         // initialize is still configuring the codec on its owner thread.
         lifecycle.post(() -> {
             if (released || lifecycle.isClosed() || codec == null) return;
+            cancelPendingOutput(true);
             Surface cur = surface;
             if (cur == null || !cur.isValid()) return;
             if (!recovering) {
@@ -514,6 +618,7 @@ public final class VideoDecoder {
         initialized = false;
         synchronized (inputLock) { clearPendingInputs(); }
         lifecycle.close(() -> {
+            cancelPendingOutput(false);
             keyframeRequester = null;
             freeInputs.clear();
             if (codec != null) {
