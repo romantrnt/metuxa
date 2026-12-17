@@ -243,8 +243,10 @@ int PipeWireAudioSource::next_chunk(const std::int16_t** out,
     std::unique_lock<std::mutex> lk(mu_);
     cv_.wait_for(lk, std::chrono::milliseconds(200),
                  [&] { return buffered_samples_ >= want || !running_; });
-    if (!running_ && buffered_samples_ == 0) return -1;
-    if (buffered_samples_ < want) return 0;
+    // A stopped stream cannot fill an incomplete final chunk. Returning 0
+    // would make the caller retry immediately forever: !running_ already
+    // satisfies the wait predicate even with a short tail in the ring.
+    if (buffered_samples_ < want) return running_ ? 0 : -1;
 
     // Move the head out of the shared buffer into a stable loan. loan_ is a
     // member so subsequent on_process() appends can't invalidate the caller's

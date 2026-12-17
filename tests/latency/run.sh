@@ -17,3 +17,4 @@ src=client/quest/app/src/main/java/com/metashare/client
 "$JAVA" -ea -cp "$work" com.metashare.client.EncryptedReplay
 python3 -B tests/latency/test_optical.py
 python3 -B tests/latency/joins.py --selftest
+python3 -B tests/latency/test_audio_terminal.py
