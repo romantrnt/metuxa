@@ -16,6 +16,10 @@ final class RememberedPeer {
         this.route = java.util.Objects.requireNonNull(route);
         app = context.getApplicationContext();
     }
+    boolean hasLegacyDigestOnly() {
+        try { return AndroidPeerKeys.hasLegacyDigestOnly(app,pin); }
+        catch(IOException | GeneralSecurityException | RuntimeException unavailable) { return false; }
+    }
     SSLSocket socket(String expected) throws IOException {
         if (!pin.equals(expected)) throw new SSLHandshakeException("Wrong PC");
         try { return TrustedChannel.authenticatedSocket(AndroidPeerKeys.load(app, pin), pin); }

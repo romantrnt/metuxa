@@ -1,18 +1,75 @@
 #include "signaling_server.hpp"
 #include <arpa/inet.h>
+#include <array>
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <cstdio>
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <openssl/err.h>
+#include <openssl/sslerr.h>
 
 namespace metashare::signal {
 namespace {
 using Clock = std::chrono::steady_clock;
+
+enum class TlsFailure {
+    setup, timeout, disconnected, certificate_not_yet_valid, certificate_expired,
+    certificate_verify_failed, client_certificate_required, peer_alert_certificate_expired,
+    peer_signature_invalid, protocol, handshake, count
+};
+
+TlsFailure classify_tls_failure(SSL* tls, int ssl_error) {
+    // SSL_get_error has already been called, on the SSL_accept thread, with
+    // no intervening OpenSSL operation. Only read numeric library codes.
+    const auto code=ERR_peek_last_error();
+    const auto verify=SSL_get_verify_result(tls);
+    if(verify==X509_V_ERR_CERT_NOT_YET_VALID) return TlsFailure::certificate_not_yet_valid;
+    if(verify==X509_V_ERR_CERT_HAS_EXPIRED) return TlsFailure::certificate_expired;
+    if(ERR_GET_LIB(code)==ERR_LIB_SSL) {
+        switch(ERR_GET_REASON(code)) {
+        case SSL_R_CERTIFICATE_VERIFY_FAILED: return TlsFailure::certificate_verify_failed;
+        case SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE: return TlsFailure::client_certificate_required;
+        case SSL_R_SSLV3_ALERT_CERTIFICATE_EXPIRED: return TlsFailure::peer_alert_certificate_expired;
+#ifdef SSL_R_BAD_SIGNATURE
+        case SSL_R_BAD_SIGNATURE: return TlsFailure::peer_signature_invalid;
+#endif
+        case SSL_R_UNSUPPORTED_PROTOCOL:
+        case SSL_R_WRONG_VERSION_NUMBER:
+        case SSL_R_TLSV1_ALERT_PROTOCOL_VERSION: return TlsFailure::protocol;
+        case SSL_R_UNEXPECTED_EOF_WHILE_READING: return TlsFailure::disconnected;
+        }
+    }
+    return ssl_error==SSL_ERROR_ZERO_RETURN || ssl_error==SSL_ERROR_SYSCALL ?
+        TlsFailure::disconnected : TlsFailure::handshake;
+}
+
+void report_tls_failure(TlsFailure failure) {
+    // Shared across every monitor/listener. Bounded fixed reason IDs only,
+    // no OpenSSL error text, socket data, certificate details, or addresses.
+    constexpr auto count=static_cast<std::size_t>(TlsFailure::count);
+    static constexpr std::array<const char*,count> names{
+        "setup", "timeout", "disconnected", "certificate_not_yet_valid", "certificate_expired",
+        "certificate_verify_failed", "client_certificate_required", "peer_alert_certificate_expired",
+        "peer_signature_invalid", "protocol", "handshake"
+    };
+    static std::mutex mutex;
+    static std::array<Clock::time_point,count> last{};
+    const auto i=static_cast<std::size_t>(failure);
+    const auto now=Clock::now();
+    {
+        std::lock_guard lock(mutex);
+        if(last[i]!=Clock::time_point{} && now-last[i]<std::chrono::seconds(5)) return;
+        last[i]=now;
+    }
+    std::fprintf(stderr,"[metuxa] tls_handshake_failed reason=%s\n",names[i]);
+}
+
 bool wait_socket(int fd, short events, Clock::time_point deadline) {
     for (;;) {
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline-Clock::now()).count();
@@ -180,8 +237,10 @@ void Server::pairing_loop(int fd,const net::Endpoint& peer,std::string_view comm
 void Server::client_loop(int fd,const net::Endpoint& peer,const OnConnect& on_connect,const OnMessage& on_message) {
     {
         std::lock_guard lk(send_mu_); client_fd_=fd;
+        ERR_clear_error();
         tls_=SSL_new(credentials_->context());
-        if(tls_) SSL_set_fd(tls_,fd);
+        if(tls_ && SSL_set_fd(tls_,fd)!=1) { SSL_free(tls_); tls_=nullptr; }
+        ERR_clear_error();
     }
     bool connected=false;
     auto cleanup=[&] {
@@ -192,14 +251,30 @@ void Server::client_loop(int fd,const net::Endpoint& peer,const OnConnect& on_co
         if(connected && on_disconnect) on_disconnect();
     };
     bool handshake=false; auto deadline=Clock::now()+std::chrono::seconds(5);
+    auto failure=TlsFailure::setup;
     while(running_ && tls_) {
         int n,e;
-        { std::lock_guard lk(send_mu_); n=SSL_accept(tls_); e=n==1?SSL_ERROR_NONE:SSL_get_error(tls_,n); }
+        {
+            std::lock_guard lk(send_mu_);
+            ERR_clear_error();
+            n=SSL_accept(tls_); e=n==1?SSL_ERROR_NONE:SSL_get_error(tls_,n);
+            if(e!=SSL_ERROR_NONE && e!=SSL_ERROR_WANT_READ && e!=SSL_ERROR_WANT_WRITE)
+                failure=classify_tls_failure(tls_,e);
+            ERR_clear_error();
+        }
         if(n==1) { handshake=true; break; }
-        if((e!=SSL_ERROR_WANT_READ && e!=SSL_ERROR_WANT_WRITE) || !wait_socket(fd,e==SSL_ERROR_WANT_READ?POLLIN:POLLOUT,deadline)) break;
+        if(e!=SSL_ERROR_WANT_READ && e!=SSL_ERROR_WANT_WRITE) break;
+        if(!wait_socket(fd,e==SSL_ERROR_WANT_READ?POLLIN:POLLOUT,deadline)) {
+            failure=Clock::now()+std::chrono::milliseconds(1)>=deadline ?
+                TlsFailure::timeout : TlsFailure::disconnected;
+            break;
+        }
     }
     std::string line,pending;
-    if (!handshake) { cleanup(); return; }
+    if (!handshake) {
+        if(running_) report_tls_failure(failure);
+        cleanup(); return;
+    }
     const bool auth_line = read_line(fd,line,pending,5000);
     auto trusted=credentials_->trusted_devices();
     std::shared_ptr<security::TrustedDevices::Lease> lease;

@@ -28,6 +28,12 @@ final class ConnectionFailureTests {
                 .equals(ConnectionFailure.Stage.TEMPORARY_TLS.display()), "late TLS temporary alert");
         require(ConnectionFailure.display(new SSLHandshakeException(privateText), ConnectionFailure.Stage.REMEMBERED_PAIRING)
                 .equals(ConnectionFailure.Stage.REMEMBERED_TLS.display()), "late TLS remembered alert");
+        String remembered = ConnectionFailure.Stage.REMEMBERED_TLS.display();
+        require(remembered.contains("selected PC") && remembered.contains("Remember headsets")
+                && remembered.contains("date and time on both devices") && remembered.endsWith("(M04)"),
+                "M04 gives connection and clock recovery without exposing provider text");
+        require(!remembered.contains("Forget") && !remembered.contains("reset"),
+                "generic M04 must not guide users to erase valid trust");
         require(ConnectionFailure.display(new SocketTimeoutException(privateText), ConnectionFailure.Stage.COMPARE)
                 .equals(ConnectionFailure.Stage.COMPARE.display()), "timeout after showing code remains comparison");
         try {

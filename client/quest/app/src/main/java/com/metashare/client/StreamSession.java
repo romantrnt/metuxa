@@ -119,8 +119,10 @@ public final class StreamSession {
                     negotiateAndRender(new InetSocketAddress(address,basePort+monitorIndex),join);
                     retry=0;
                 } catch(SSLHandshakeException securityFailure) {
+                    boolean legacy=running && remembered!=null && remembered.hasLegacyDigestOnly();
                     if(running) postStatus(remembered==null ? "Server identity could not be verified. Check the fingerprint on the server and pair again." :
-                        "Could not verify this remembered PC or headset. Check the address and pair again if the key changed.");
+                        legacy ? "Check that you selected the right PC and that the date and time are correct on both devices. If it still fails, the saved key may be incompatible. Open Remembered PCs, choose Forget this PC, then open Pair a headset on the PC and pair again." :
+                        "Could not verify this remembered PC or headset. Check the selected PC and the date and time on both devices.");
                     running=false;
                 } catch(Exception failure) {
                     // Never log wire content, credentials, session keys, or the

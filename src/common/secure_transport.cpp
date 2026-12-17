@@ -2,6 +2,7 @@
 #include "peer_label.hpp"
 #include <algorithm>
 #include <cstring>
+#include <ctime>
 #include <limits>
 #include <cstdio>
 #include <openssl/crypto.h>
@@ -23,6 +24,11 @@ bool unhex(std::string_view s, std::uint8_t* out, std::size_t n) {
     return true;
 }
 namespace {
+// Tolerate small PC/headset clock skew at issuance only. OpenSSL still
+// verifies the actual dates, identities and signatures on every connection.
+constexpr long kCertificateBackdateSeconds = 5 * 60;
+constexpr int kCertificateLifetimeDays = 30;
+
 std::string pairing_hash(std::string_view domain, std::initializer_list<std::string_view> fields) {
     std::vector<std::uint8_t> bytes(domain.begin(), domain.end());
     bytes.push_back(0);
@@ -176,9 +182,11 @@ std::shared_ptr<ServerCredentials> ServerCredentials::make(std::shared_ptr<Trust
         BIGNUM* sn=BN_bin2bn(serial.data(),serial.size(),nullptr);
         ok=ok && sn && BN_to_ASN1_INTEGER(sn,X509_get_serialNumber(cert));
         BN_free(sn);
-        X509_gmtime_adj(X509_getm_notBefore(cert),-60);
-        X509_gmtime_adj(X509_getm_notAfter(cert),86400*30);
-        X509_set_pubkey(cert,key);
+        auto issued_at=std::time(nullptr);
+        ok=ok && issued_at!=std::time_t(-1) &&
+            X509_time_adj(X509_getm_notBefore(cert),-kCertificateBackdateSeconds,&issued_at) &&
+            X509_time_adj_ex(X509_getm_notAfter(cert),kCertificateLifetimeDays,0,&issued_at) &&
+            X509_set_pubkey(cert,key)==1;
         X509_NAME* name=X509_get_subject_name(cert);
         ok = ok && X509_NAME_add_entry_by_txt(name,"CN",MBSTRING_ASC,
                 reinterpret_cast<const unsigned char*>(devices?"Metuxa trusted host":"Metuxa ephemeral server"),-1,-1,0)==1 &&

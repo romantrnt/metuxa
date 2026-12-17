@@ -6,6 +6,12 @@
 #include <cassert>
 #include <chrono>
 #include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <memory>
 #include <iostream>
 #include <future>
 #include <thread>
@@ -32,6 +38,207 @@ struct Client {
     void send(const std::string& s) { require(SSL_write(ssl,s.data(),s.size())==static_cast<int>(s.size()),"TLS write"); }
     std::string line() { std::string s; char c; while(SSL_read(ssl,&c,1)==1) { if(c=='\n') return s; s+=c; if(s.size()>5000) break; } return s; }
 };
+// Use real TLS with localhost only, synthetic identity files and a check
+// time selected on the *test client*. Never change the OS clock.
+struct ClockClient {
+    using Context = std::unique_ptr<SSL_CTX,decltype(&SSL_CTX_free)>;
+    using Session = std::unique_ptr<SSL,decltype(&SSL_free)>;
+    int fd;
+    Context context{SSL_CTX_new(TLS_client_method()),SSL_CTX_free};
+    Session ssl{nullptr,SSL_free};
+    ClockClient(unsigned port, X509* trusted_host, std::time_t verify_at,
+        SSL_CTX* identity, int max_version=TLS1_3_VERSION, X509* separate_cert=nullptr)
+        : fd(connect_tcp(port)) {
+        require(bool(context) && SSL_CTX_set_max_proto_version(context.get(),max_version)==1,
+                "clock test client context");
+        SSL_CTX_set_verify(context.get(),SSL_VERIFY_PEER,nullptr);
+        require(X509_STORE_add_cert(SSL_CTX_get_cert_store(context.get()),trusted_host)==1,
+                "explicit test host trust");
+        if(identity) {
+            auto* cert=separate_cert?separate_cert:SSL_CTX_get0_certificate(identity);
+            require(SSL_CTX_use_certificate(context.get(),cert)==1 &&
+                    SSL_CTX_use_PrivateKey(context.get(),SSL_CTX_get0_privatekey(identity))==1,
+                    "clock test client identity");
+        }
+        ssl.reset(SSL_new(context.get()));
+        require(bool(ssl) && SSL_set_fd(ssl.get(),fd)==1,"clock test client socket");
+        X509_VERIFY_PARAM_set_time(SSL_get0_param(ssl.get()),verify_at);
+    }
+    ~ClockClient() { ssl.reset(); shutdown(fd,SHUT_RDWR); close(fd); }
+    void send(const std::string& text) {
+        require(SSL_write(ssl.get(),text.data(),text.size())==static_cast<int>(text.size()),"clock TLS write");
+    }
+    std::string line() {
+        std::string out;
+        char c;
+        while(out.size()<256 && SSL_read(ssl.get(),&c,1)==1) { if(c=='\n') return out; out+=c; }
+        return {};
+    }
+};
+
+static std::string public_key_pin(X509* cert) {
+    auto* key=X509_get0_pubkey(cert);
+    const int length=i2d_PUBKEY(key,nullptr);
+    require(length>0 && length<256,"clock test SPKI size");
+    std::array<unsigned char,256> encoded{};
+    auto* write=encoded.data();
+    require(i2d_PUBKEY(key,&write)==length,"clock test SPKI encoding");
+    std::array<unsigned char,32> digest{};
+    unsigned len=0;
+    require(EVP_Digest(encoded.data(),length,digest.data(),&len,EVP_sha256(),nullptr)==1 &&
+            len==digest.size(),"clock test SPKI digest");
+    return security::hex(digest.data(),len);
+}
+
+static void tls_clock_tests() {
+    namespace fs=std::filesystem;
+    auto tmp=(fs::temp_directory_path()/"metuxa-clock.XXXXXX").string();
+    require(mkdtemp(tmp.data())!=nullptr,"private TLS clock fixture");
+    struct TempCleanup {
+        std::string path;
+        ~TempCleanup() { std::error_code ec; fs::remove_all(path,ec); }
+    } scoped_dir{tmp};
+    std::string error;
+    auto store=security::TrustedDevices::create_new(tmp+"/trust");
+    auto credentials=security::ServerCredentials::remembering(store,error);
+    auto client_identity=security::ServerCredentials::create(error);
+    require(store && credentials && client_identity,"clock test generated identities");
+    X509* host_cert=SSL_CTX_get0_certificate(credentials->context());
+    std::tm end{};
+    require(ASN1_TIME_to_tm(X509_get0_notAfter(host_cert),&end)==1,"host expiry time");
+    const auto issued_at=timegm(&end)-30*86400;
+    int days=0, seconds=0;
+    require(ASN1_TIME_diff(&days,&seconds,X509_get0_notBefore(host_cert),X509_get0_notAfter(host_cert))==1 &&
+            days==30 && seconds==300,"five-minute issuance backdate, unchanged 30-day expiry");
+
+    std::promise<std::string> offer;
+    auto offered=offer.get_future();
+    auto gate=std::make_shared<security::PairingGate>([&](const auto& event) {
+        if(event.find("pairing_request")!=std::string::npos) offer.set_value(event);
+        return true;
+    });
+    credentials->set_pairing_gate(gate);
+    signal::Server server;
+    server.set_security(credentials);
+    server.set_listener(*net::Endpoint::numeric("127.0.0.1"));
+    std::atomic<int> sessions{0};
+    require(server.start(0,[&](const auto&) {
+        ++sessions; server.send({signal::Type::kHello,"{}"});
+    },{},error),"loopback clock test start");
+    const auto port=server.bound_port();
+    auto* identity=client_identity->context();
+
+    // Capture only the fixed machine event produced by this synthetic listener.
+    const auto log_path=tmp+"/listener.log";
+    auto* log=std::fopen(log_path.c_str(),"w");
+    const int saved=dup(STDERR_FILENO);
+    require(log && saved>=0 && dup2(fileno(log),STDERR_FILENO)==STDERR_FILENO,"capture TLS failure diagnostics");
+    std::fclose(log);
+    {
+        ClockClient client(port,host_cert,issued_at-301,identity);
+        require(SSL_connect(client.ssl.get())!=1 &&
+                SSL_get_verify_result(client.ssl.get())==X509_V_ERR_CERT_NOT_YET_VALID,
+                "host cert too far in the future, not a bypass");
+    }
+    {
+        ClockClient client(port,host_cert,issued_at+30*86400+1,identity);
+        require(SSL_connect(client.ssl.get())!=1 &&
+                SSL_get_verify_result(client.ssl.get())==X509_V_ERR_CERT_HAS_EXPIRED,
+                "host expiry still enforced");
+    }
+    {
+        ClockClient client(port,host_cert,issued_at,nullptr);
+        require(SSL_connect(client.ssl.get())!=1 || client.line().empty(),"client certificate remains mandatory");
+    }
+    {
+        ClockClient client(port,host_cert,issued_at,identity,TLS1_2_VERSION);
+        require(SSL_connect(client.ssl.get())!=1,"remembered listener refuses TLS 1.2");
+    }
+    // A fixture-only peer certificate whose issuing clock was 601 seconds
+    // ahead with our same -300 s backdate remains invalid to this server.
+    const std::unique_ptr<X509,decltype(&X509_free)> future(
+        X509_dup(SSL_CTX_get0_certificate(identity)),X509_free);
+    auto when=issued_at+601;
+    require(future && X509_time_adj(X509_getm_notBefore(future.get()),-300,&when) &&
+            X509_sign(future.get(),SSL_CTX_get0_privatekey(identity),EVP_sha256())>0,
+            "make future peer certificate");
+    for(int repeat=0;repeat<2;++repeat) {
+        ClockClient client(port,host_cert,issued_at,identity,TLS1_3_VERSION,future.get());
+        require(SSL_connect(client.ssl.get())!=1 || client.line().empty(),"mTLS rejects future peer cert");
+    }
+    {
+        const std::unique_ptr<X509,decltype(&X509_free)> expired(
+            X509_dup(SSL_CTX_get0_certificate(identity)),X509_free);
+        auto expired_issued_at=issued_at-30*86400-3;
+        require(expired && X509_time_adj(X509_getm_notBefore(expired.get()),-300,&expired_issued_at) &&
+                X509_time_adj_ex(X509_getm_notAfter(expired.get()),30,0,&expired_issued_at) &&
+                X509_sign(expired.get(),SSL_CTX_get0_privatekey(identity),EVP_sha256())>0,
+                "make expired peer certificate");
+        ClockClient client(port,host_cert,issued_at,identity,TLS1_3_VERSION,expired.get());
+        require(SSL_connect(client.ssl.get())!=1 || client.line().empty(),"mTLS rejects expired peer cert");
+    }
+    require(sessions==0,"failed TLS never authorizes");
+
+    {
+        ClockClient client(port,host_cert,issued_at-100,identity);
+        require(SSL_connect(client.ssl.get())==1 && SSL_version(client.ssl.get())==TLS1_3_VERSION &&
+                SSL_get_verify_result(client.ssl.get())==X509_V_OK,"minus 100 seconds works with TLS 1.3");
+        client.send("TRUST2\n");
+        require(client.line()=="ERROR AUTH" && sessions==0,"unapproved client key still rejected");
+    }
+    const auto pin=public_key_pin(SSL_CTX_get0_certificate(identity));
+    {
+        require(gate->arm(true),"arm remembered pairing");
+        ClockClient client(port,host_cert,issued_at-100,identity);
+        require(SSL_connect(client.ssl.get())==1,"mTLS PAIR2 with -100 s clock");
+        const auto binding=security::remembered_binding(credentials->fingerprint(),pin);
+        const std::string nonce(64,'1');
+        client.send("PAIR2 "+security::pairing_commitment(binding,nonce)+"\n");
+        const auto challenge=client.line();
+        require(challenge.starts_with("PAIR_CHALLENGE2 ") && challenge.size()==16+32+1+64,
+                "bind remembered challenge to both identities");
+        const auto id=challenge.substr(16,32), server_nonce=challenge.substr(49);
+        client.send("PAIR_REVEAL2 "+nonce+"\n");
+        require(client.line()=="PAIR_WAIT2" && offered.wait_for(2s)==std::future_status::ready,
+                "require explicit comparison");
+        const auto code=security::pairing_comparison(binding,nonce,server_nonce,id);
+        require(offered.get().find("\"code\":\""+code+"\"")!=std::string::npos,
+                "host and client comparison digits match");
+        require(gate->decide(id,true) && client.line()=="PAIR_READY2" &&
+                sessions==0 && store->peers().empty(),"local approval alone does not enroll");
+        client.send("PAIR_CONFIRM2\n");
+        require(client.line()=="PAIRED2" && store->peers()==std::vector<std::string>{pin},
+                "approved client key enrolled");
+    }
+    {
+        ClockClient client(port,host_cert,issued_at-100,identity);
+        require(SSL_connect(client.ssl.get())==1,"mTLS TRUST2 reconnect");
+        client.send("TRUST2\n");
+        require(client.line()=="HELLO {}" && sessions==1,"enrolled key reconnects at -100 s");
+    }
+    server.stop();
+    std::fflush(stderr);
+    require(dup2(saved,STDERR_FILENO)==STDERR_FILENO,"restore stderr");
+    close(saved);
+    std::ifstream logs(log_path);
+    std::string log_line;
+    constexpr std::string_view prefix="[metuxa] tls_handshake_failed reason=";
+    int future_logs=0,missing_logs=0,expired_alerts=0,expired_logs=0;
+    while(std::getline(logs,log_line)) {
+        require(log_line.starts_with(prefix),"fixed TLS failure log prefix");
+        const auto reason=std::string_view(log_line).substr(prefix.size());
+        require(!reason.empty() && reason.find_first_not_of("abcdefghijklmnopqrstuvwxyz_")==std::string_view::npos,
+                "only machine IDs in handshake log");
+        future_logs+=reason=="certificate_not_yet_valid";
+        missing_logs+=reason=="client_certificate_required";
+        expired_alerts+=reason=="peer_alert_certificate_expired";
+        expired_logs+=reason=="certificate_expired";
+    }
+    require(future_logs==1 && missing_logs==1 && expired_alerts==1 && expired_logs==1,
+            "clock, peer alert, and mTLS reasons logged; duplicate flood limited");
+    std::cout<<"TLS clock tests passed: -100 s with PAIR2/TRUST2, rejected -301 s and expired certs; mTLS/TLS 1.3 unchanged\n";
+}
+
 static void crypto_tests() {
     security::MediaCipher sender,receiver;
     const std::string key(64,'1'),prefix="01020304";
@@ -279,6 +486,10 @@ static void display_tests(const std::shared_ptr<security::ServerCredentials>& cr
 }
 
 int main(int argc,char** argv) {
+    if(argc==2 && std::string_view(argv[1])=="--tls-clock-tests") {
+        tls_clock_tests();
+        return 0;
+    }
     std::string error;
     auto credentials=security::ServerCredentials::create(error);
     require(bool(credentials),"ephemeral credentials");
@@ -307,6 +518,7 @@ int main(int argc,char** argv) {
         }
         actual.stop(); server.stop(); require(had_peer,"Java interop completed"); return 0;
     }
+    tls_clock_tests();
     signal::Message state{};
     require(signal::parse("INPUT_STATE true",state) && state.type==signal::Type::kInputState && state.body=="true", "input state parse");
     require(signal::parse("INPUT_STATE false",state) && state.body=="false", "disabled input parse");

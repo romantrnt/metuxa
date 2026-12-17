@@ -11,7 +11,7 @@ final class ConnectionFailure extends IOException {
         ROUTE("M01", "This connection path is unavailable. Check the cable or private VPN, then try again."),
         REACH_PC("M02", "Cannot reach the PC. Start sharing and check that both devices use the same connection."),
         TEMPORARY_TLS("M03", "Could not start a protected temporary connection. If Remember headsets is on, choose Connect or remember."),
-        REMEMBERED_TLS("M04", "Could not start a protected remembered connection. Check the selected PC and Remember headsets."),
+        REMEMBERED_TLS("M04", "Could not start a protected remembered connection. Check the selected PC, Remember headsets, and the date and time on both devices."),
         TEMPORARY_PAIRING("M05", "Temporary pairing did not start. Choose Pair a headset on the PC, or use Connect or remember if Remember headsets is on."),
         REMEMBERED_PAIRING("M06", "Remembered pairing did not start. Turn on Remember headsets, start sharing, then choose Pair a headset on the PC."),
         COMPARE("M07", "Pairing was not confirmed. Compare all ten digits and confirm on both screens."),

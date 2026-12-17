@@ -2,6 +2,7 @@ package com.metashare.client;
 
 import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyInfo;
 import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
 import java.io.File;
@@ -10,12 +11,16 @@ import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.SecureRandom;
+import java.security.Signature;
 import java.security.cert.X509Certificate;
 import java.security.spec.ECGenParameterSpec;
+import java.util.Arrays;
 import java.util.Date;
 import javax.security.auth.x500.X500Principal;
 
@@ -25,6 +30,7 @@ final class AndroidPeerKeys {
     private AndroidPeerKeys() {}
     private static final String PREFIX="metuxa.trust.v2.";
     private static final String PROVIDER="AndroidKeyStore";
+    private static final long CERT_CLOCK_SKEW_MS=5*60_000L;
     private static KeyStore store() throws GeneralSecurityException,IOException {
         KeyStore store=KeyStore.getInstance(PROVIDER);
         store.load(null);
@@ -47,13 +53,48 @@ final class AndroidPeerKeys {
         long now=System.currentTimeMillis();
         generator.initialize(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN)
                 .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                .setDigests(KeyProperties.DIGEST_SHA256)
+                // TLS hashes CertificateVerify before delegating ECDSA signing
+                // to the opaque AndroidKeyStore key. Keep SHA-256 for its X.509 leaf.
+                .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE)
                 .setCertificateSubject(new X500Principal("CN=Metuxa headset"))
                 .setCertificateSerialNumber(new BigInteger(120,rng).add(BigInteger.ONE))
-                .setCertificateNotBefore(new Date(now-60_000L))
+                .setCertificateNotBefore(new Date(now-CERT_CLOCK_SKEW_MS))
                 .setCertificateNotAfter(new Date(now+5L*365*86_400_000L)).build());
-        generator.generateKeyPair();
-        return alias;
+        try {
+            KeyPair generated=generator.generateKeyPair();
+            // Provider capability matters, not whether optional KeyInfo metadata is readable.
+            checkTlsSigning(generated,rng);
+            return alias;
+        } catch(GeneralSecurityException | RuntimeException failed) {
+            // The caller has not received this alias. Never touch other keys
+            // or trust records if generation or the local TLS preflight fails.
+            try { discard(alias); }
+            catch(GeneralSecurityException | IOException | RuntimeException cleanup) { failed.addSuppressed(cleanup); }
+            throw failed;
+        }
+    }
+    private static void checkTlsSigning(KeyPair key,SecureRandom rng) throws GeneralSecurityException {
+        byte[] digest=new byte[32];
+        rng.nextBytes(digest); // Local test only, never peer-supplied or exported.
+        Signature signer=Signature.getInstance("NONEwithECDSA");
+        signer.initSign(key.getPrivate());
+        signer.update(digest);
+        byte[] signed=signer.sign();
+        Signature verifier=Signature.getInstance("NONEwithECDSA");
+        verifier.initVerify(key.getPublic());
+        verifier.update(digest);
+        if(!verifier.verify(signed)) throw new GeneralSecurityException("Headset TLS signature could not be verified");
+    }
+    static boolean hasTlsDigest(PrivateKey key) throws GeneralSecurityException {
+        if(key==null) throw new GeneralSecurityException("Headset identity missing. Pair again.");
+        KeyInfo info=KeyFactory.getInstance(KeyProperties.KEY_ALGORITHM_EC,PROVIDER).getKeySpec(key,KeyInfo.class);
+        return Arrays.asList(info.getDigests()).contains(KeyProperties.DIGEST_NONE);
+    }
+    /** Diagnostic only, after a failed TLS handshake. A working stored identity
+     * is never rejected merely because it predates the new digest capability. */
+    static synchronized boolean hasLegacyDigestOnly(Context context,String host) throws GeneralSecurityException,IOException {
+        String alias=alias(context,host);
+        return !hasTlsDigest((PrivateKey)store().getKey(alias,null));
     }
     static synchronized TrustedChannel.Identity byAlias(String alias) throws GeneralSecurityException,IOException {
         checkedAlias(alias);
