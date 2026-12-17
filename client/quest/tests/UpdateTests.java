@@ -67,6 +67,18 @@ public final class UpdateTests {
         reject(()->UpdateManifest.verifyWithKey(signed(release052.replace("version_code=10","version_code=9")),"0.5.1",9,5,publicKey));
         reject(()->UpdateManifest.verifyWithKey(signed(release052.replace("version=0.5.2","version=0.5.2-pilot.1")),"0.5.1",9,5,publicKey));
         reject(()->UpdateManifest.verify(next052,"0.5.1",9,5));
+        String release053=release052.replace("version=0.5.2","version=0.5.3").replace("version_code=10","version_code=11");
+        byte[] next053=signed(release053);
+        UpdateManifest upgrade053=UpdateManifest.verifyWithKey(next053,"0.5.2",10,5,publicKey);
+        if(!upgrade053.isCurrent("0.5.3",11) || !upgrade053.apkUrl().endsWith("/v0.5.3/metuxa-0.5.3-arm64-v8a.apk"))throw new AssertionError("0.5.2 cannot update to the exact 0.5.3 asset"); checks++;
+        if(!UpdateManifest.verifyWithKey(next053,"0.5.1",9,5,publicKey).isCurrent("0.5.3",11))throw new AssertionError("0.5.1 cannot skip to 0.5.3"); checks++;
+        if(!UpdateManifest.verifyPolicy(next053,"0.5.3",11,5,publicKey,true).isCurrent("0.5.3",11))throw new AssertionError("0.5.3 exact current not recognized"); checks++;
+        reject(()->UpdateManifest.verifyWithKey(next053,"0.5.3",11,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(next052,"0.5.3",11,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(signed(release053.replace("version_code=11","version_code=10")),"0.5.2",10,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(signed(release053.replace("version=0.5.3","version=0.5.2")),"0.5.2",10,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(signed(release053.replace("version=0.5.3","version=0.5.3-pilot.1")),"0.5.2",10,5,publicKey));
+        reject(()->UpdateManifest.verify(next053,"0.5.2",10,5));
         // Repeated verification leaves no mutable operation state or reusable trust flag.
         for(int i=0;i<100;i++) { verify(valid); reject(()->verify(tampered)); }
         UpdateOperationState state=new UpdateOperationState();

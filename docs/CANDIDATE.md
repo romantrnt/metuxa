@@ -1,4 +1,4 @@
-# Metuxa 0.5.2: build and verify a candidate
+# Metuxa 0.5.3: build and verify a candidate
 
 This page describes unsigned engineering outputs. For installation use the
 [latest official release](https://github.com/romantrnt/metuxa/releases/latest). Its corresponding source and recorded commit are attached to the release.
@@ -15,7 +15,7 @@ On separate clean x86-64 Linux builders, with the SDK/JDK/Gradle versions in
     bash scripts/build-candidate.sh android "$(git rev-parse HEAD)" /tmp/metuxa-android
     bash scripts/build-candidate.sh appimage "$(git rev-parse HEAD)" /tmp/metuxa-linux
 
-Each BUILD.txt records the SHA, platform, code 10 and version 0.5.2. Verify both
+Each BUILD.txt records the SHA, platform, code 11 and version 0.5.3. Verify both
 SHA256SUMS in their respective directories. Repeated AppImage assembly compares
 bytes from the same inputs, not reproducibility of a full network rebuild.
 A retired dependency, missing source, runtime hash drift, bad smoke test or
@@ -52,13 +52,13 @@ and final checksums only after hardware tests.
 
 ## Promotion remains manual
 
-1. Require green checks, matching source IDs, updated screenshots, a full source
-   archive, a dependency source archive and notices. Keep the verified 0.5.1 package as the release fallback; Android does not permit an in-place downgrade.
+1. Require green checks, matching source IDs, verified UI captures, a full source
+   archive, a dependency source archive and notices. Keep the verified 0.5.2 package as the release fallback; Android does not permit an in-place downgrade.
 2. On the owner's private signer run the existing sign-android-release helper.
    Verify the resulting signer against the public SHA-256 pin in RELEASING.
    No alternative/debug identity can replace the 0.4.2 signing key.
-3. Install on a clean test device, then separately update 0.5.1 code 9 in place
-   to 0.5.2 code 10 using the same application ID and verified signer. Preserve user
+3. Install on a clean test device, then separately update 0.5.2 code 10 in place
+   to 0.5.3 code 11 using the same application ID and verified signer. Preserve user
    settings. A profile or old token never silently becomes a trusted device.
    Do not remove a debug-signed app or the earlier dev.metuxa.quest app.
 4. On supported hardware test consent, connection, input release, cancellation,
@@ -67,7 +67,7 @@ and final checksums only after hardware tests.
    [LATENCY](LATENCY.md). Record failure as well as success. An IPv6 loopback
    connection is not Quest USB acceptance. A flat panel is not a SteamVR driver.
 5. After verifying both final binaries, use the existing signed manifest helper
-   for version 0.5.2 / code 10 / protocol 5..5. Verify it offline with 0.5.1 / 9
+   for version 0.5.3 / code 11 / protocol 5..5. Verify it offline with 0.5.2 / 10
    as previous baseline, recompute final checksums (the signed APK has changed),
    and verify all files again after uploading to a draft. Promote only after the
    full acceptance matrix has passed, with exact-commit provenance.

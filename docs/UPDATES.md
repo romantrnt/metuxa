@@ -91,13 +91,13 @@ Build and sign the release APK, build the clean-baseline AppImage, and complete 
 
 ```sh
 JAVA_HOME=/path/to/jdk17 ANDROID_HOME=/path/to/android-sdk \
-  bash scripts/sign-update-manifest.sh 0.5.2 10 5 5 \
-  dist/metuxa-0.5.2-arm64-v8a.apk \
-  dist/metuxa-0.5.2-x86_64.AppImage \
+  bash scripts/sign-update-manifest.sh 0.5.3 11 5 5 \
+  dist/metuxa-0.5.3-arm64-v8a.apk \
+  dist/metuxa-0.5.3-x86_64.AppImage \
   dist/update-manifest.txt
 ```
 
-The helper verifies the APK signer, package, version and non-debuggable status before signing. It uses the existing `metuxa-release` identity and refuses to overwrite its output. It creates no credentials. Publish the manifest and both binary assets under tag `v0.5.2`, alongside the required exact source and dependency-source archives. Upload everything before promoting the release to latest. Keep source/code/protocol numbers consistent across clients and manifest. Never sign substitute bytes merely to test a public download path.
+The helper verifies the APK signer, package, version and non-debuggable status before signing. It uses the existing `metuxa-release` identity and refuses to overwrite its output. It creates no credentials. Publish the manifest and both binary assets under tag `v0.5.3`, alongside the required exact source and dependency-source archives. Upload everything before promoting the release to latest. Keep source/code/protocol numbers consistent across clients and manifest. Never sign substitute bytes merely to test a public download path.
 
 Run `bash client/quest/tests/run-update-tests.sh` for standalone verifier tests. They use ephemeral in-memory test keys and cover tampering, wrong identity, rollback, incompatible protocol, invalid field layout, oversized payloads/assets and repeated verification.
 
@@ -105,8 +105,8 @@ Verify final manifest and artifact bytes offline before uploading:
 
 ```sh
 JAVA_HOME=/path/to/jdk17 bash scripts/verify-update-manifest.sh \
-  dist/update-manifest.txt dist/metuxa-0.5.2-arm64-v8a.apk \
-  dist/metuxa-0.5.2-x86_64.AppImage 0.5.1 9
+  dist/update-manifest.txt dist/metuxa-0.5.3-arm64-v8a.apk \
+  dist/metuxa-0.5.3-x86_64.AppImage 0.5.2 10
 ```
 
-The command above verifies the signed manifest and artifact bytes against the 0.5.1/code 9 baseline using the application's production public key. It does not install an APK or establish cross-package upgrade support; the older `dev.metuxa.quest` app still needs manual migration. Without the optional final version/code arguments, the verifier defaults to 0.2.0/code 3. Neither path changes the trust pin. It also checks the authenticated exact-current announcement path. It never opens private signing files or runs the artifacts.
+The command above verifies the signed manifest and artifact bytes against the 0.5.2/code 10 baseline using the application's production public key. It does not install an APK or establish cross-package upgrade support; the older `dev.metuxa.quest` app still needs manual migration. Without the optional final version/code arguments, the verifier defaults to 0.2.0/code 3. Neither path changes the trust pin. It also checks the authenticated exact-current announcement path. It never opens private signing files or runs the artifacts.

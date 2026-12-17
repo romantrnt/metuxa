@@ -20,14 +20,14 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CERT = "5f5504991278b256e2f890c9b81f6fe5979c978225f24827000bd79c4e6cfdc7"
-RAW = "metuxa-0.5.2-arm64-v8a-unsigned.apk"
-APK = "metuxa-0.5.2-arm64-v8a.apk"
-IMAGE = "metuxa-0.5.2-x86_64.AppImage"
-SOURCE = "metuxa-0.5.2-source.tar.gz"
-DEPS = "metuxa-0.5.2-dependency-sources.tar.gz"
+RAW = "metuxa-0.5.3-arm64-v8a-unsigned.apk"
+APK = "metuxa-0.5.3-arm64-v8a.apk"
+IMAGE = "metuxa-0.5.3-x86_64.AppImage"
+SOURCE = "metuxa-0.5.3-source.tar.gz"
+DEPS = "metuxa-0.5.3-dependency-sources.tar.gz"
 MEDIA = {IMAGE, SOURCE, DEPS, "LICENSE", "THIRD-PARTY-NOTICES.md", "RUNTIME.txt"}
 MIB = 1024 * 1024
-EXPECTED_PACKAGE = "package: name='io.github.romantrnt.metuxa' versionCode='10' versionName='0.5.2'"
+EXPECTED_PACKAGE = "package: name='io.github.romantrnt.metuxa' versionCode='11' versionName='0.5.3'"
 EXPECTED_CERT = "Signer #1 certificate SHA-256 digest: " + CERT
 PREFIX_SIZE = 944632
 
@@ -50,7 +50,7 @@ def run(*args):
 
 
 def metadata(sha, platform):
-    return (f"source={sha}\nversion=0.5.2\nversion_code=10\nkind=unsigned-candidate\n"
+    return (f"source={sha}\nversion=0.5.3\nversion_code=11\nkind=unsigned-candidate\n"
             f"platform={platform}\n").encode("ascii")
 
 
@@ -133,7 +133,7 @@ def check_linux(linux, revision):
     require(expected["rebuilt_binary_sha256"] in (linux / "RUNTIME.txt").read_text(), "Missing runtime record")
     # Compare the complete archive from this exact commit; never extract or
     # execute any member of the downloaded source archive on a signer.
-    reference = run("git", "archive", "--format=tar", "--prefix=metuxa-0.5.2/", revision)
+    reference = run("git", "archive", "--format=tar", "--prefix=metuxa-0.5.3/", revision)
     with gzip.open(linux / SOURCE, "rb") as fp:
         require(fp.read(len(reference) + 1) == reference, "Source archive differs from checkout")
 
@@ -199,7 +199,7 @@ def sign_local(tools, android, linux, dest, rev):
     for name in MEDIA:
         os.rename(linux / name, staged / name)
     (staged / IMAGE).chmod(0o755)
-    (staged / "SOURCE.txt").write_text(f"source={rev}\nversion=0.5.2\nversion_code=10\n")
+    (staged / "SOURCE.txt").write_text(f"source={rev}\nversion=0.5.3\nversion_code=11\n")
     checks = "".join(f"{digest(p)}  {p.name}\n" for p in sorted(staged.iterdir()))
     (staged / "SHA256SUMS").write_text(checks, encoding="ascii")
     # A newly created directory is private. Never replace a prior build.
