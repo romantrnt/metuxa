@@ -84,12 +84,12 @@ jobs:
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         run: |
           bash scripts/build-candidate.sh android "$GITHUB_SHA" "$RUNNER_TEMP/android-candidate"
-          python3 -B scripts/test-candidate.py "$RUNNER_TEMP/android-candidate/metuxa-0.5.1-arm64-v8a-unsigned.apk"
+          python3 -B scripts/test-candidate.py "$RUNNER_TEMP/android-candidate/metuxa-0.5.2-arm64-v8a-unsigned.apk"
       - name: Archive unsigned Android candidate
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: metuxa-0.5.1-unsigned-android-${{ github.sha }}
+          name: metuxa-0.5.2-unsigned-android-${{ github.sha }}
           path: ${{ runner.temp }}/android-candidate/
           if-no-files-found: error
           retention-days: 3
@@ -110,7 +110,7 @@ jobs:
       - name: Archive Linux candidate and source correspondence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: metuxa-0.5.1-linux-${{ github.sha }}
+          name: metuxa-0.5.2-linux-${{ github.sha }}
           path: ${{ runner.temp }}/linux-candidate/
           if-no-files-found: error
           compression-level: 0

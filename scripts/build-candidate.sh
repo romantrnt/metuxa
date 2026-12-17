@@ -16,8 +16,8 @@ mkdir "$work/src" "$work/stage"
 # Container inputs are the committed files, not .git, ignored files or private caches.
 git archive --format=tar "$sha" | tar -C "$work/src" -xf -
 cd "$work/src"
-version=0.5.1
-code=9
+version=0.5.2
+code=10
 grep -Fq "version : '$version'," meson.build
 grep -Fq "current_code = $code, protocol = 5;" client/gtk/update_manager.cpp
 grep -Fq "versionName '$version'" client/quest/app/build.gradle

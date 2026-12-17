@@ -20,13 +20,13 @@ Release certificate SHA-256:
 5f5504991278b256e2f890c9b81f6fe5979c978225f24827000bd79c4e6cfdc7
 ```
 
-For 0.5.1 prefer the offline paired-artifact verifier above: it checks identity both before and after signing. The underlying Android-only helper, for a locally built APK, is:
+For 0.5.2 prefer the offline paired-artifact verifier above: it checks identity both before and after signing. The underlying Android-only helper, for a locally built APK, is:
 
 ```sh
 ANDROID_HOME=/path/to/android-sdk \
   scripts/sign-android-release.sh \
   client/quest/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk \
-  dist/metuxa-0.5.1-arm64-v8a.apk
+  dist/metuxa-0.5.2-arm64-v8a.apk
 ```
 
 The helper expects `metuxa-release.p12` and `keystore.password` under `METUXA_SIGNING_DIR` (default: `$HOME/.local/share/metuxa/signing`). It uses alias `metuxa-release`; it does not create a key, print its password, install an APK or publish a release. Keep the private directory at mode 0700 and its files at 0600. Back up both key and password together in encrypted offline storage. Losing the identity prevents ordinary updates to released APKs. Do not copy it into Git, CI artifacts, release sources, screenshots or support logs.

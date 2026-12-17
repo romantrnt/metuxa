@@ -11,8 +11,8 @@ android {
         applicationId 'io.github.romantrnt.metuxa'
         minSdk 32          // Quest 3 runtime
         targetSdk 34
-        versionCode 9
-        versionName '0.5.1'
+        versionCode 10
+        versionName '0.5.2'
         // Runtime version text is separate from the stable package/launcher label.
         resValue 'string', 'app_version', versionName
         resValue 'string', 'app_version_label', "metuxa v${versionName}"

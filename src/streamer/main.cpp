@@ -7,7 +7,7 @@
 // DiscoveryResponder (UDP) lets clients find us with no config.
 
 #ifndef METUXA_VERSION
-#define METUXA_VERSION "0.5.1"
+#define METUXA_VERSION "0.5.2"
 #endif
 
 #include <atomic>

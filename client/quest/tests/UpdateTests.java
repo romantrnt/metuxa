@@ -57,6 +57,16 @@ public final class UpdateTests {
         reject(()->UpdateManifest.verifyWithKey(signed(release051.replace("version_code=9","version_code=8")),"0.5.0",8,5,publicKey));
         reject(()->UpdateManifest.verifyWithKey(signed(release051.replace("version=0.5.1","version=0.5.0")),"0.5.0",8,5,publicKey));
         reject(()->UpdateManifest.verifyWithKey(signed(release051.replace("version=0.5.1","version=0.5.1-pilot")),"0.5.0",8,5,publicKey));
+        String release052=release051.replace("version=0.5.1","version=0.5.2").replace("version_code=9","version_code=10");
+        byte[] next052=signed(release052);
+        UpdateManifest upgrade052=UpdateManifest.verifyWithKey(next052,"0.5.1",9,5,publicKey);
+        if(!upgrade052.isCurrent("0.5.2",10) || !upgrade052.apkUrl().endsWith("/v0.5.2/metuxa-0.5.2-arm64-v8a.apk"))throw new AssertionError("0.5.1 cannot update to the exact 0.5.2 asset"); checks++;
+        if(!UpdateManifest.verifyPolicy(next052,"0.5.2",10,5,publicKey,true).isCurrent("0.5.2",10))throw new AssertionError("0.5.2 exact current not recognized"); checks++;
+        reject(()->UpdateManifest.verifyWithKey(next052,"0.5.2",10,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(next,"0.5.2",10,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(signed(release052.replace("version_code=10","version_code=9")),"0.5.1",9,5,publicKey));
+        reject(()->UpdateManifest.verifyWithKey(signed(release052.replace("version=0.5.2","version=0.5.2-pilot.1")),"0.5.1",9,5,publicKey));
+        reject(()->UpdateManifest.verify(next052,"0.5.1",9,5));
         // Repeated verification leaves no mutable operation state or reusable trust flag.
         for(int i=0;i<100;i++) { verify(valid); reject(()->verify(tampered)); }
         UpdateOperationState state=new UpdateOperationState();
