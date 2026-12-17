@@ -159,6 +159,8 @@ public final class StreamSession {
         AudioDecoder audioDecoder=null;
         RtpReceiver receiver=null;
         Thread inputSender=null;
+        VideoProgress.Watch progressWatch=null;
+        final VideoProgress progress=new VideoProgress();
         SecureTransport.MediaCipher decryptor=null,encryptor=null;
         final AtomicBoolean sessionActive=new AtomicBoolean(true);
         try {
@@ -216,7 +218,7 @@ public final class StreamSession {
                 try { audioDecoder.init(rate,channels); }
                 catch(Exception unsupportedAudio) { audioDecoder.release(); audioDecoder=null; }
             }
-            decoder=new VideoDecoder(); videoDecoder=decoder;
+            decoder=new VideoDecoder(progress); videoDecoder=decoder;
             renderLease=surfaceView.acquireSurface();
             Surface surface=renderLease==null?null:renderLease.surface();
             if(surface==null || !surface.isValid()) throw new IOException("Render surface unavailable");
@@ -241,6 +243,7 @@ public final class StreamSession {
             boolean feedbackV1 = video.optInt("feedback", 0) == 1;
             receiver.enableExtendedFeedback(feedbackV1);
             receiver.observeStartup(join);
+            receiver.observeProgress(progress);
             decoder.setKeyframeRequester(receiver::requestKeyframe);
             receiver.start(0,route);
             sendLine(sigOut,"READY {\"port\":"+receiver.getLocalPort()+(feedbackV1 ? ",\"q\":1}" : "}"));
@@ -254,6 +257,9 @@ public final class StreamSession {
                 inputSession=inputQueue.open(canInput);
                 orientation.open(source,canOrient);
             }
+            progressWatch=progress.new Watch(surfaceView::textureProgressNs, line->{
+                if(running && sessionActive.get()) Log.i("MetuxaProgress","panel_slot="+monitorIndex+" "+line);
+            });
             main.post(()->{ listener.onInputCapability(canInput); listener.onConnected(); });
             receiver.requestKeyframe();
             final Object writeLock=new Object();
@@ -323,6 +329,7 @@ public final class StreamSession {
             }
         } finally {
             sessionActive.set(false);
+            if(progressWatch!=null) progressWatch.close();
             orientation.close();
             inputQueue.close();
             closeSignalingSocket(); // unblocks writes before joining the sender

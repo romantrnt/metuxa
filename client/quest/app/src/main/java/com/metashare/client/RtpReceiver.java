@@ -91,6 +91,12 @@ public final class RtpReceiver {
 
     private StreamTimings.Startup firstPacket;
     private StreamTimings.Startup firstUnit;
+    private VideoProgress progress;
+
+    void observeProgress(VideoProgress observer) {
+        if (running) throw new IllegalStateException("Progress observer requires an idle receiver");
+        progress = observer;
+    }
 
     void observeStartup(StreamTimings.Startup timing) {
         if (running) throw new IllegalStateException("Startup observer requires an idle receiver");
@@ -110,6 +116,7 @@ public final class RtpReceiver {
                     firstUnit.mark(StreamTimings.Startup.Event.UNIT, System.nanoTime());
                     firstUnit = null;
                 }
+                if (progress != null) progress.mark(VideoProgress.Stage.UNIT, System.nanoTime());
                 videoSink.onFrame(data,pts,keyframe);
             }
         };
@@ -313,6 +320,7 @@ public final class RtpReceiver {
             if (payloadLen <= 0) continue;
 
             if (ssrc == videoSsrc && pt == videoPt) {
+                if (progress != null) progress.mark(VideoProgress.Stage.PACKET, receivedNs);
                 if (firstPacket != null) {
                     firstPacket.mark(StreamTimings.Startup.Event.VIDEO, receivedNs);
                     firstPacket = null;

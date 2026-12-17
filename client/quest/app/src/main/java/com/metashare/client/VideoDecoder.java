@@ -25,6 +25,10 @@ public final class VideoDecoder {
 
     private static final String TAG = "VideoDecoder";
     private final StreamTimings timings = new StreamTimings();
+    private final VideoProgress progress;
+
+    public VideoDecoder() { this(null); }
+    VideoDecoder(VideoProgress progress) { this.progress = progress; }
 
     public interface Listener {
         void onFirstFrameSubmitted();
@@ -191,9 +195,12 @@ public final class VideoDecoder {
         try {
             codec.setOnFrameRenderedListener((owner, pts, ns) -> {
                 if (owner == codec && !released && !recovering && !lifecycle.isClosed() &&
-                        pts != Long.MAX_VALUE && timings.rendered(pts, ns) && !firstSurfaceDone) {
-                    firstSurfaceDone = true;
-                    if (listener != null) listener.onFirstSurfaceFrame(ns);
+                        pts != Long.MAX_VALUE && timings.rendered(pts, ns)) {
+                    if (progress != null) progress.mark(VideoProgress.Stage.SURFACE_CALLBACK, System.nanoTime());
+                    if (!firstSurfaceDone) {
+                        firstSurfaceDone = true;
+                        if (listener != null) listener.onFirstSurfaceFrame(ns);
+                    }
                 }
             }, cbHandler);
         } catch (IllegalStateException | UnsupportedOperationException unsupported) {
@@ -257,6 +264,7 @@ public final class VideoDecoder {
             lastRenderNs = 0;          // and restarts the forward-only clock
             latestQueuedPtsUsec = Long.MIN_VALUE;
             newestDecodedPtsUs = Long.MIN_VALUE;
+            if (progress != null) progress.resetDebt();
             keyframeDropStreak = 0;
             recoverRetries = 0;
             codec.reset();
@@ -294,6 +302,7 @@ public final class VideoDecoder {
             final long pts = info.presentationTimeUs;
             final long decodedNs = System.nanoTime();
             timings.decoded(decodedNs, behind(pts));
+            if (progress != null) progress.mark(VideoProgress.Stage.READY, decodedNs);
             if (newestDecodedPtsUs != Long.MIN_VALUE && distanceUs(pts, newestDecodedPtsUs) <= 0) {
                 timings.nonForward();
                 discardOutput(index, pts, decodedNs);
@@ -413,7 +422,10 @@ public final class VideoDecoder {
             timings.output(pts, decodedNs, 0, true);
             return;
         }
-        timings.released(System.nanoTime(), decodedNs);
+        long releasedNs = System.nanoTime();
+        timings.released(releasedNs, decodedNs);
+        if (progress != null) progress.released(releasedNs, latestQueuedPtsUsec == Long.MIN_VALUE ?
+                VideoProgress.UNSEEN : Math.max(0, distanceUs(latestQueuedPtsUsec, pts)));
         timings.output(pts, decodedNs, renderNs, false);
         if (!released && !lifecycle.isClosed() && !firstFrameDone) {
             firstFrameDone = true;
@@ -545,6 +557,7 @@ public final class VideoDecoder {
                 int flags = pending.keyframe ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
                 long submittedNs = System.nanoTime();
                 codec.queueInputBuffer(idx, 0, pending.data.length, pending.ptsUsec, flags);
+                if (progress != null) progress.mark(VideoProgress.Stage.SUBMITTED, System.nanoTime());
                 timings.submit(pending.ptsUsec, pending.queuedNs, submittedNs);
                 if (timings.due(submittedNs)) Log.i(TAG, timings.summary());
                 latestQueuedPtsUsec = pending.ptsUsec;

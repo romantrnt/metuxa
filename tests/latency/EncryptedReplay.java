@@ -54,6 +54,9 @@ public final class EncryptedReplay {
             r.enableExtendedFeedback(extended);
             StreamTimings.Startup join = new StreamTimings.Startup(StreamTimings.Startup.Path.LAN, System.nanoTime());
             r.observeStartup(join);
+            long visibilityOrigin=System.nanoTime();
+            VideoProgress progress=new VideoProgress();
+            r.observeProgress(progress);
             r.configureSecurity(InetAddress.getLoopbackAddress(),wire.getLocalPort(),
                     new SecureTransport.MediaCipher(media, mediaIv, 1),
                     new SecureTransport.MediaCipher(reports, reportsIv, 2));
@@ -62,8 +65,18 @@ public final class EncryptedReplay {
                 if (stale != null) send(wire,r,stale);
                 byte[] first = tx.seal(frame(65534, 0, true));
                 byte[] corrupt = first.clone(); corrupt[corrupt.length-1] ^= 1;
-                send(wire,r,corrupt); send(wire,r,first); send(wire,r,first);
+                send(wire,r,corrupt);
+                check(frames.poll(75,TimeUnit.MILLISECONDS)==null, "corrupt or stale packet cannot become a frame");
+                VideoProgress.Snapshot untrusted=progress.sample(visibilityOrigin,System.nanoTime(),VideoProgress.NOT_OBSERVABLE);
+                check(untrusted.ageMs(VideoProgress.Stage.PACKET)==VideoProgress.UNSEEN &&
+                      untrusted.ageMs(VideoProgress.Stage.UNIT)==VideoProgress.UNSEEN,
+                      "rejected ciphertext cannot claim video liveness");
+                send(wire,r,first); send(wire,r,first);
                 check(Integer.valueOf(254).equals(frames.poll(1,TimeUnit.SECONDS)), "first accepted once");
+                VideoProgress.Snapshot authenticated=progress.sample(visibilityOrigin,System.nanoTime(),VideoProgress.NOT_OBSERVABLE);
+                check(authenticated.ageMs(VideoProgress.Stage.PACKET)>=0 && authenticated.ageMs(VideoProgress.Stage.UNIT)>=0 &&
+                      authenticated.ageMs(VideoProgress.Stage.RELEASED)==VideoProgress.UNSEEN,
+                      "real packet ingress and complete unit observed; no local decode assumed");
                 byte[] sr = ByteBuffer.allocate(28).putInt(0x80c80006).putInt(VIDEO)
                         .putLong(0x1122334455667788L).array();
                 send(wire,r,tx.seal(sr));

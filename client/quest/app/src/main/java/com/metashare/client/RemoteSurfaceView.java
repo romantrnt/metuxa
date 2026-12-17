@@ -17,6 +17,28 @@ final class RemoteSurfaceView extends TextureView implements TextureView.Surface
     private Listener listener;
     private StreamTimings.Cadence textureUpdates;
     private long lastReportNs;
+    private volatile long lastTextureUpdateNs = VideoProgress.UNSEEN;
+    private volatile boolean windowVisible;
+    private volatile long textureObservationSinceNs;
+
+    long textureProgressNs() {
+        if (!windowVisible || target == null) return VideoProgress.NOT_OBSERVABLE;
+        long last = lastTextureUpdateNs;
+        if (last == VideoProgress.UNSEEN &&
+                System.nanoTime() - textureObservationSinceNs < VideoProgress.STALE_NS)
+            return VideoProgress.NOT_OBSERVABLE; // warm up on a newly shown producer
+        return last;
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        boolean visible = visibility == VISIBLE;
+        if (visible != windowVisible) {
+            textureObservationSinceNs = System.nanoTime();
+            lastTextureUpdateNs = VideoProgress.UNSEEN;
+        }
+        windowVisible = visible;
+    }
     RemoteSurfaceView(Context context) { super(context); setOpaque(true); setSurfaceTextureListener(this); }
     void setRenderListener(Listener listener) { this.listener = listener; }
     RenderSurface.Lease acquireSurface() { RenderSurface current = target; return current == null ? null : current.acquire(); }
@@ -29,7 +51,10 @@ final class RemoteSurfaceView extends TextureView implements TextureView.Surface
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
         RenderSurface previous = target;
         if (previous != null && previous.texture == texture) return;
+        textureObservationSinceNs = System.nanoTime();
+        lastTextureUpdateNs = VideoProgress.UNSEEN;
         target = new RenderSurface(texture);
+        windowVisible = getWindowVisibility() == VISIBLE;
         textureUpdates = new StreamTimings.Cadence();
         lastReportNs = System.nanoTime();
         if (previous != null) previous.retire();
@@ -53,6 +78,7 @@ final class RemoteSurfaceView extends TextureView implements TextureView.Surface
         if (current == null || current.texture != texture) return;
         long nowNs = System.nanoTime();
         textureUpdates.record(nowNs);
+        if (windowVisible) lastTextureUpdateNs = nowNs;
         if (nowNs - lastReportNs < 2_000_000_000L) return;
         lastReportNs = nowNs;
         // A TextureView buffer update is not a distinct desktop change. The

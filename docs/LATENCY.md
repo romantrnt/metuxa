@@ -46,10 +46,40 @@ following **independent** measurements over that interval:
 - Each cadence uses the most recent 128 positive intervals for rate, while
   event counts, worst completed gap and gaps over 50 ms are cumulative.
   A single freeze can disappear from p99 but not the gap maximum. A complete
-  stop may leave no final sample; check the preceding and next reports.
+  stop may leave neither a next event nor a completed interval. Slow, regular
+  cadence can also count many completed gaps over 50 ms.
 
+The Quest `MetuxaProgress` companion samples those workers independently
+every 250 ms after TCP START, and stops with the attempt. It writes one
+line on a silence/recovery transition or every five seconds. The
+`*_age_ms` values are time since the latest local progress event; a
+dash is unseen, and `TEXTURE_age_ms=n/a` is hidden, unavailable, or warming
+up. `first_silent` is the first observed stage without new activity
+for at least 750 ms, not a diagnosis: receiver scheduling can stop
+packet evidence even when the host keeps sending. Follow
+`PACKET → UNIT → SUBMITTED → READY → RELEASED → TEXTURE` to decide what
+to inspect next. `SURFACE_CALLBACK` is evidence only and cannot label
+an otherwise flowing stream stalled. `released_pts_debt_us` is the
+latest submitted PTS minus the PTS of the last successfully handed-off
+frame (on the same sender timeline); read it with `RELEASED_age_ms`.
+A growing debt with steady cadence is different from a stopped stream.
+No restart, buffering or signing behavior changes. Records contain
+only relative durations, a panel slot and stage names.
 
-Run `sh tests/latency/run.sh` for deterministic checks. These tests do not launch the marker panel or capture the desktop.
+For a repeatable comparison, keep one panel, codec, bitrate cap and
+refresh fixed and use 12 seconds still → 60 seconds of the same motion →
+8 seconds still. If media stops but signaling remains connected, keep
+sampling the tail rather than waiting for the next frame. Align runs to
+the synthetic phase or a single recording, not by subtracting clocks
+from two computers. Compare each first-silent stage against host
+capture/repeat/send deltas. Also compare completed gaps, missing optical
+markers, and relative debt slopes; none is a proxy for the others.
+Trim logs to these records without media, endpoints or credentials.
+
+Run `sh tests/latency/run.sh` for deterministic checks. The continuity
+replay adds known low cadence, short recovered gaps, growing PTS debt
+and each possible terminal cut. Those tests do not launch the marker
+panel, measure photons or capture a desktop.
 
 ## First picture after connecting
 

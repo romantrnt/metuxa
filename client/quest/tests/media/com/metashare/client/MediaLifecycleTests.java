@@ -113,6 +113,59 @@ public final class MediaLifecycleTests {
         codec.rendered.onFrameRendered(codec,55,System.nanoTime());
         check(frames.get()==1, "No stale Surface callback after release");
     }
+    private static void independentVideoProgress() throws Exception {
+        VideoProgress progress = new VideoProgress();
+        VideoDecoder decoder = new VideoDecoder(progress);
+        decoder.init(new Surface(),"h265",1920,1080,null);
+        MediaCodec codec = latest();
+        var lines = new java.util.concurrent.ArrayBlockingQueue<String>(8);
+        long before = System.nanoTime();
+        VideoProgress.Watch watch = progress.new Watch(() -> VideoProgress.NOT_OBSERVABLE, lines::add);
+        CountDownLatch blocked = new CountDownLatch(1), proceed = new CountDownLatch(1);
+        try {
+            progress.mark(VideoProgress.Stage.PACKET,System.nanoTime());
+            progress.mark(VideoProgress.Stage.UNIT,System.nanoTime());
+            batch(codec, () -> input(decoder,codec,15_000,true));
+            VideoProgress.Snapshot admitted = progress.sample(before,System.nanoTime(),VideoProgress.NOT_OBSERVABLE);
+            check(admitted.ageMs(VideoProgress.Stage.SUBMITTED) >= 0 &&
+                    admitted.ageMs(VideoProgress.Stage.READY) == VideoProgress.UNSEEN,
+                    "Actual decoder signals successful input separately from output");
+            batch(codec, () -> {
+                var config = new MediaCodec.BufferInfo();
+                config.flags = MediaCodec.BUFFER_FLAG_CODEC_CONFIG;
+                codec.callback.onOutputBufferAvailable(codec,1,config);
+            });
+            check(progress.sample(before,System.nanoTime(),VideoProgress.NOT_OBSERVABLE)
+                    .ageMs(VideoProgress.Stage.READY) == VideoProgress.UNSEEN,
+                    "Codec config never claims ready video");
+            batch(codec, () -> output(codec,2,15_000));
+            VideoProgress.Snapshot handed = progress.sample(before,System.nanoTime(),VideoProgress.NOT_OBSERVABLE);
+            check(handed.ageMs(VideoProgress.Stage.READY) >= 0 &&
+                    handed.ageMs(VideoProgress.Stage.RELEASED) >= 0 &&
+                    handed.ageMs(VideoProgress.Stage.SURFACE_CALLBACK) == VideoProgress.UNSEEN &&
+                    handed.releasedDebtUs == 0, "Actual release is not a Surface notification");
+            batch(codec, () -> codec.rendered.onFrameRendered(codec,15_000,System.nanoTime()));
+            check(progress.sample(before,System.nanoTime(),VideoProgress.NOT_OBSERVABLE)
+                    .ageMs(VideoProgress.Stage.SURFACE_CALLBACK) >= 0,
+                    "Matched Android notification tracked separately");
+            check(codec.handler.post(() -> MediaCodec.block(blocked,proceed)),
+                    "Block the real decoder callback owner in the fake platform");
+            await(blocked);
+            String line = lines.poll(3,TimeUnit.SECONDS);
+            check(line != null && line.contains("first_silent=PACKET") &&
+                    line.contains("TEXTURE_age_ms=n/a"),
+                    "Terminal gap is observed with no UDP, decoder or Texture callback");
+            watch.close();
+            long resumed = System.nanoTime();
+            for (VideoProgress.Stage stage : VideoProgress.Stage.values()) progress.mark(stage,resumed);
+            check(lines.poll(550,TimeUnit.MILLISECONDS) == null,
+                    "Closing removes the independent sampler, even if stage changes");
+        } finally {
+            watch.close();
+            proceed.countDown();
+            decoder.release();
+        }
+    }
     /** Checkpoint *after* tasks posted by this batch of callbacks, not before. */
     private static void batch(MediaCodec codec, Runnable callbacks) throws Exception {
         var end = new CountDownLatch(1);
@@ -293,6 +346,7 @@ public final class MediaLifecycleTests {
     }
     public static void main(String[] args)throws Exception{
         releaseRecoveryRace();deferredRecovery();partialInitialization();closeDuringInitialization();surfaceDuringInitialization();callbackThreadClose();presentationIsNotSubmission();
+        independentVideoProgress();
         decoderDepthIsNotABacklog(); preferFreshDecodedOutput(); wrappingVideoClock();
         nonFrameOutputsAndSurfaceSwap();
         audioOwnership();monitorReplacement();asynchronousSocketShutdown();
