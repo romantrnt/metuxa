@@ -46,7 +46,11 @@ public final class VideoDecoder {
     private static final int MAX_PENDING_BYTES = 4 * 1024 * 1024;
     private final Object inputLock = new Object();
     private final ArrayDeque<PendingFrame> pendingInputs = new ArrayDeque<>();
-    private final Runnable drainInputsTask = this::drainPendingInputs;
+    private final Runnable drainInputsTask = this::runPostedInputDrain;
+    private final Runnable expireInputsTask = this::drainPendingInputs;
+    // Guarded by inputLock. A later RTP frame must not move a queued wake
+    // behind codec work that arrived after the oldest frame.
+    private boolean inputDrainPosted;
     private int pendingBytes;
     // A queued IDR opens the dependency chain; any dropped input closes it.
     private boolean inputChainReady;
@@ -492,8 +496,7 @@ public final class VideoDecoder {
             inputChainReady = true;
             pendingInputs.addLast(new PendingFrame(annexB, ptsUsec, keyframe));
             pendingBytes += annexB.length;
-            cbHandler.removeCallbacks(drainInputsTask);
-            cbHandler.post(drainInputsTask);
+            if (!inputDrainPosted) inputDrainPosted = cbHandler.post(drainInputsTask);
         }
     }
 
@@ -522,12 +525,19 @@ public final class VideoDecoder {
         });
     }
 
+    private void runPostedInputDrain() {
+        // Reset only when this immediate message is taken by the owner.
+        // Input-buffer callbacks and the stale timer have independent lifetimes.
+        synchronized (inputLock) { inputDrainPosted = false; }
+        drainPendingInputs();
+    }
+
     private void drainPendingInputs() {
         while (!released && !recovering) {
             PendingFrame pending;
             Integer idx;
             synchronized (inputLock) {
-                cbHandler.removeCallbacks(drainInputsTask);
+                cbHandler.removeCallbacks(expireInputsTask);
                 pending = pendingInputs.peekFirst();
                 if (pending == null) return;
                 long remaining = INPUT_BUDGET_MS - (SystemClock.uptimeMillis() - pending.queuedMs);
@@ -539,7 +549,7 @@ public final class VideoDecoder {
                 if (idx == null) {
                     // Input callbacks wake this immediately; the timer only
                     // expires stale work if the codec stops returning buffers.
-                    cbHandler.postDelayed(drainInputsTask, remaining);
+                    cbHandler.postDelayed(expireInputsTask, remaining);
                     return;
                 }
                 pendingInputs.removeFirst();

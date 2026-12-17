@@ -21,3 +21,19 @@ thread, repeated stop closes once, background cleanup waits for completion, and
 interruption/IOException do not lose the completion barrier. The UI suite calls
 the actual StreamSession.stop() path with a blocked close to prevent regressions
 of Android's NetworkOnMainThreadException during Activity recreation.
+
+### FIFO codec-input wake regression
+
+`LooperWakeProbe` supplies free codec input buffers and uses a modeled input
+clock for 60 seconds of repeated traffic. The adverse control queues a later
+codec callback after the first arrival and adds another video unit before
+the owner runs either task. A later arrival must not send the oldest drain
+wake to the back of the queue, causing avoidable expiry and PLI. The separate
+uncontended, real-expiry, timely-index, recovery and close controls still
+apply. The model tests ordering, not Quest CPU or Wi-Fi speed.
+
+The harness expects the fix (`LooperWakeProbe true`). For baseline numbers,
+apply the test companion alone to v0.5.2 and pass `false` to that JVM entry
+point. The captured baseline is 0/60 timely under the modeled backlog, the
+fixed result 60/60, with both uncontended controls 60/60. Do not use these
+counts as a physical performance claim.

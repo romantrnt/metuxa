@@ -6,4 +6,5 @@ public final class Handler {
     public boolean postDelayed(Runnable runnable,long delay) {if(looper.quit)return false;looper.tasks.add(new Looper.Task(runnable,delay));return true;}
     public void removeCallbacks(Runnable runnable) {looper.tasks.removeIf(task->task.runnable==runnable);}
     public void removeCallbacksAndMessages(Object token) {looper.tasks.clear();}
+    public int pendingForTest() {return looper.tasks.size();}
 }
