@@ -10,7 +10,7 @@ Run `sh tests/routing/run.sh` in an isolated Linux environment with IPv4 and IPv
 
 [Meta's USB networking guidance](https://developers.meta.com/vr/documentation/android-apps/features-overview/#networking) requires user-approved NCM, scoped link-local IPv6, per-socket network binding and network-specific discovery. Neither an ADB connection, a charging icon nor loopback establishes that NCM works on a particular headset. A 2D desktop stream does not implement a SteamVR driver or OpenXR runtime.
 
-## Local network in 0.5.1
+## Local network
 
 Start **Local network** in **Connect** on Linux. Select **Start sharing**
 and approve the screen picker first. Once the server shows **Listening**,
@@ -62,7 +62,7 @@ separately by each OS. The discovery record has no credentials. It is only a
 dial hint, not authorization. Link rate is the OS-reported nominal link,
 not a throughput or delay measurement.
 
-With **Local discovery** on, 0.5.1 sends a small USB-only
+With **Local discovery** on, Metuxa sends a small USB-only
 offer on the selected interface at link scope (IPv6 multicast group
 `ff12::ed74:7578`, UDP port 7877, one hop). It contains the protocol tag
 and port, not a device name, key or persistent identifier. A direct offer
