@@ -17,7 +17,7 @@ Put a Linux desktop in resizable Quest windows. Start sharing on the PC, pair th
 
 [**Download both apps**](https://github.com/romantrnt/metuxa/releases/tag/v0.5.3) · [Connection guide](#whats-new) · [Full user guide](docs/USER-GUIDE.md)
 
-<a name="install"></a>
+<a id="install"></a>
 
 ## Install the same release on both devices
 
@@ -41,7 +41,7 @@ adb install metuxa-0.5.3-arm64-v8a.apk
 
 Open **metuxa 🐧** in the headset library. For an existing release-signed install, use the [upgrade instructions](docs/UPDATES.md); do not uninstall to work around a signature mismatch. [FUSE and AppImage requirements](docs/APPIMAGE.md).
 
-<a name="whats-new"></a>
+<a id="whats-new"></a>
 
 ## Choose a route, then compare the code
 
@@ -61,7 +61,7 @@ Open **metuxa 🐧** in the headset library. For an existing release-signed inst
 
 [Detailed route and pairing steps](docs/USER-GUIDE.md#connect-in-053) · [Troubleshooting USB/VPN](docs/ROUTING.md) · [Remembering and revoking devices](docs/TRUST.md)
 
-<a name="panels-and-input"></a>
+<a id="panels-and-input"></a>
 
 ## Once the desktop is in view
 
@@ -73,7 +73,7 @@ Up to three panels can show a physical screen and supported virtual displays. A 
 
 [Panel orientation](docs/ORIENTATION.md) · [Input model and limits](client/quest/README.md) · [Settings and updates](docs/USER-GUIDE.md#settings-and-updates)
 
-<a name="connection-model"></a>
+<a id="connection-model"></a>
 
 ## What crosses the connection
 
@@ -88,7 +88,7 @@ The receiver handles reordering separately from loss and requests repairs. There
 
 PC VR is separate: stop desktop sharing, then use [PC VR companions](docs/PCVR.md) to open a separately installed ALVR or WiVRn dashboard. Metuxa's panels are 2D; it is not a SteamVR driver or an OpenXR runtime.
 
-<a name="build-from-source"></a>
+<a id="build-from-source"></a>
 
 ## Build, inspect or change it
 
@@ -98,7 +98,7 @@ Use [isolated GTK tests](client/gtk/README.md#build-and-tests), the [manual chec
 
 0.5.3 fixes Quest decoder scheduling during packet bursts and a PipeWire shutdown loop. [Release notes](https://github.com/romantrnt/metuxa/releases/tag/v0.5.3) · [Exact release source](https://github.com/romantrnt/metuxa/commit/5d32bf226831056b757b350ace1657d3e5897082).
 
-<a name="credits-and-license"></a>
+<a id="credits-and-license"></a>
 
 ## Origin, safety and distribution
 
@@ -108,28 +108,25 @@ Metuxa continues [MetaShare](https://github.com/makemake-kbo/metashare), preserv
 
 An independent project, not affiliated with or endorsed by Meta. Meta and Quest marks belong to their owners.
 
-<details>
-<summary>Complete reference index</summary>
+## Complete reference index
 
-<a name="connect-in-053"></a>
+<a id="connect-in-053"></a>
 [Connect in 0.5.3](docs/USER-GUIDE.md#connect-in-053)
 
-<a name="install-053"></a>
+<a id="install-053"></a>
 [Install 0.5.3](docs/USER-GUIDE.md#install-053)
 
-<a name="features"></a>
+<a id="features"></a>
 [Features](docs/USER-GUIDE.md#features)
 
-<a name="settings-and-updates"></a>
+<a id="settings-and-updates"></a>
 [Settings and updates](docs/USER-GUIDE.md#settings-and-updates)
 
-<a name="input-without-surprises"></a>
+<a id="input-without-surprises"></a>
 [Input without surprises](docs/USER-GUIDE.md#input-without-surprises)
 
-<a name="security-and-compatibility"></a>
+<a id="security-and-compatibility"></a>
 [Security and compatibility](docs/USER-GUIDE.md#security-and-compatibility)
 
-<a name="project-map"></a>
+<a id="project-map"></a>
 [Project map](docs/USER-GUIDE.md#project-map)
-
-</details>

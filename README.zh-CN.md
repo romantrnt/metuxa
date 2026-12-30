@@ -13,7 +13,7 @@
 
 [**下载两个客户端**](https://github.com/romantrnt/metuxa/releases/tag/v0.5.3) · [连接指南](#whats-new) · [完整用户指南](docs/USER-GUIDE.zh-CN.md)
 
-<a name="install"></a>
+<a id="install"></a>
 
 ## 在两台设备上安装同一版本
 
@@ -37,7 +37,7 @@ adb install metuxa-0.5.3-arm64-v8a.apk
 
 在头显应用库中打开 **metuxa 🐧**。已安装正式签名版本时，请遵循[升级说明](docs/UPDATES.md)，不要为绕过签名不一致而卸载应用。[FUSE 与 AppImage 要求](docs/APPIMAGE.md)。
 
-<a name="whats-new"></a>
+<a id="whats-new"></a>
 
 ## 先选连接方式，再比较配对码
 
@@ -57,7 +57,7 @@ adb install metuxa-0.5.3-arm64-v8a.apk
 
 [详细连接与配对步骤](docs/USER-GUIDE.zh-CN.md#whats-new) · [USB/VPN 排障](docs/ROUTING.md) · [记住设备与撤销信任](docs/TRUST.md)
 
-<a name="panels-and-input"></a>
+<a id="panels-and-input"></a>
 
 ## 桌面出现在眼前之后
 
@@ -69,7 +69,7 @@ adb install metuxa-0.5.3-arm64-v8a.apk
 
 [面板方向](docs/ORIENTATION.md) · [输入模型与限制](client/quest/README.md) · [设置与更新](docs/USER-GUIDE.zh-CN.md#设置和更新)
 
-<a name="connection-model"></a>
+<a id="connection-model"></a>
 
 ## 连接中传输什么
 
@@ -84,7 +84,7 @@ Wayland 捕获 → H.265 / H.264 编码 → 加密媒体 → Quest 解码器 →
 
 PC VR 是另一条路径：先停止桌面共享，再通过 [PC VR companions](docs/PCVR.md) 打开另行安装的 ALVR 或 WiVRn 控制面板。Metuxa 面板仍是二维窗口，不是 SteamVR 驱动或 OpenXR 运行时。
 
-<a name="build-from-source"></a>
+<a id="build-from-source"></a>
 
 ## 构建、检查与修改
 
@@ -94,7 +94,7 @@ PC VR 是另一条路径：先停止桌面共享，再通过 [PC VR companions](
 
 0.5.3 修复 Quest 在突发数据包下的解码调度与 PipeWire 退出循环。[发布说明](https://github.com/romantrnt/metuxa/releases/tag/v0.5.3) · [准确的发布源码](https://github.com/romantrnt/metuxa/commit/5d32bf226831056b757b350ace1657d3e5897082)。
 
-<a name="credits-and-license"></a>
+<a id="credits-and-license"></a>
 
 ## 来源、安全与分发
 
@@ -104,34 +104,31 @@ Metuxa 延续 [MetaShare](https://github.com/makemake-kbo/metashare)，保留其
 
 本项目独立于 Meta，未获 Meta 背书。Meta 与 Quest 商标归各自权利人所有。
 
-<details>
-<summary>完整参考目录</summary>
+## 完整参考目录
 
-<a name="在-053-中连接"></a>
+<a id="在-053-中连接"></a>
 [在 0.5.3 中连接](docs/USER-GUIDE.zh-CN.md#在-053-中连接)
 
-<a name="安装-053"></a>
+<a id="安装-053"></a>
 [安装 0.5.3](docs/USER-GUIDE.zh-CN.md#安装-053)
 
-<a name="桌面始终由你掌控"></a>
+<a id="桌面始终由你掌控"></a>
 [桌面始终由你掌控](docs/USER-GUIDE.zh-CN.md#桌面始终由你掌控)
 
-<a name="设置和更新"></a>
+<a id="设置和更新"></a>
 [设置和更新](docs/USER-GUIDE.zh-CN.md#设置和更新)
 
-<a name="可预期的输入行为"></a>
+<a id="可预期的输入行为"></a>
 [可预期的输入行为](docs/USER-GUIDE.zh-CN.md#可预期的输入行为)
 
-<a name="从源码构建"></a>
+<a id="从源码构建"></a>
 [从源码构建](docs/USER-GUIDE.zh-CN.md#从源码构建)
 
-<a name="安全与兼容性"></a>
+<a id="安全与兼容性"></a>
 [安全与兼容性](docs/USER-GUIDE.zh-CN.md#安全与兼容性)
 
-<a name="项目结构"></a>
+<a id="项目结构"></a>
 [项目结构](docs/USER-GUIDE.zh-CN.md#项目结构)
 
-<a name="致谢与许可证"></a>
+<a id="致谢与许可证"></a>
 [致谢与许可证](docs/USER-GUIDE.zh-CN.md#致谢与许可证)
-
-</details>
